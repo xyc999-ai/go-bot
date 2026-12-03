@@ -2,7 +2,7 @@
   "expo": {
     "name": "Go Bot",
     "slug": "go-bot-mobile",
-    "version": "0.0.6",
+    "version": "0.0.7",
     "userInterfaceStyle": "light",
     "experiments": {
       "tsconfigPaths": false
@@ -20,11 +20,11 @@
           "NSAllowsArbitraryLoads": true
         }
       },
-      "buildNumber": "6"
+      "buildNumber": "1"
     },
     "android": {
       "package": "com.gobot.mobile",
-      "versionCode": 6,
+      "versionCode": 7,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon-foreground.png",
         "monochromeImage": "./assets/adaptive-icon-monochrome.png",
