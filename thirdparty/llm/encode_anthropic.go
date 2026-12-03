@@ -130,7 +130,7 @@ func encodeAnthropic(model string, request Request, stream bool) ([]byte, error)
 	}
 	maxTokens := request.MaxOutputTokens
 	if maxTokens == 0 {
-		maxTokens = 16 * 1024
+		maxTokens = 64 * 1024
 	}
 	payload := map[string]any{"model": model, "messages": messages, "max_tokens": maxTokens, "stream": stream}
 	if len(system) > 0 {

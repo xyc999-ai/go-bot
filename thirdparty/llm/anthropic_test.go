@@ -22,7 +22,7 @@ func TestAnthropicRequestGroupsToolsAndKeepsImages(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Fatal(err)
 		}
-		if string(body["max_tokens"]) != "16384" || len(body["reasoning"]) != 0 || len(body["thinking"]) != 0 {
+		if string(body["max_tokens"]) != "65536" || len(body["reasoning"]) != 0 || len(body["thinking"]) != 0 {
 			t.Error("invalid default parameters")
 		}
 		var messages []struct {
@@ -56,6 +56,44 @@ func TestAnthropicRequestGroupsToolsAndKeepsImages(t *testing.T) {
 	}, Tools: []Tool{{Name: "a", Parameters: json.RawMessage(`{"type":"object"}`)}}, ReasoningEffort: "medium"})
 	if err != nil || result.Output[0].Content[0].Text != "done" || result.Usage.InputTokens != 17 || result.Usage.TotalTokens != 22 || result.Usage.CacheCreationTokens != 3 {
 		t.Fatalf("response: %+v %v", result, err)
+	}
+}
+
+func TestAnthropicRequestOutputBudget(t *testing.T) {
+	client, err := NewClient(Endpoint{BaseURL: "https://example.com/v1"}, "custom-model", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		budget int
+		want   int
+	}{
+		{name: "default", want: 65536},
+		{name: "explicit-summary", budget: 5000, want: 5000},
+		{name: "explicit-larger-budget", budget: 131072, want: 131072},
+	} {
+		for _, stream := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/stream=%t", tc.name, stream), func(t *testing.T) {
+				_, body, err := client.requestBody(AnthropicMessages, Request{
+					Input:           []Item{{Type: "message", Role: "user", Content: []ContentBlock{{Type: "text", Text: "hello"}}}},
+					MaxOutputTokens: tc.budget,
+				}, stream)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var wire struct {
+					MaxTokens int  `json:"max_tokens"`
+					Stream    bool `json:"stream"`
+				}
+				if err := json.Unmarshal(body, &wire); err != nil {
+					t.Fatal(err)
+				}
+				if wire.MaxTokens != tc.want || wire.Stream != stream {
+					t.Fatalf("request output budget/stream = %d/%t, want %d/%t", wire.MaxTokens, wire.Stream, tc.want, stream)
+				}
+			})
+		}
 	}
 }
 
