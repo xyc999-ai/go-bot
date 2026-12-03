@@ -256,6 +256,7 @@ export const chinese: Readonly<Record<string, string>> = {
   "Background task": "后台任务",
   "The reply was interrupted.": "回复已中断。",
   "The agent could not finish its reply.": "助手未能完成回复。",
+  "No text reply.": "无正文回复",
   "Insufficient model service balance.": "模型余额不足。",
   "Table": "表格",
   "Read file": "读取文件",

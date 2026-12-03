@@ -52,5 +52,6 @@
   "Scheduled tasks": "定时任务",
   "Background task": "后台任务",
   "The reply was interrupted.": "回复已中断。",
-  "The agent could not finish its reply.": "助手未能完成回复。"
+  "The agent could not finish its reply.": "助手未能完成回复。",
+  "No text reply.": "无正文回复"
 }

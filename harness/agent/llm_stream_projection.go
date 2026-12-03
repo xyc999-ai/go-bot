@@ -184,14 +184,6 @@ func (p *llmStreamProjection) finish(response *llm.Response) error {
 	}
 	reason := "stop"
 	switch {
-	case (response.Status == "completed" || response.Status == "") && len(p.blocks) == 0:
-		if err := p.emit(ModelStreamChunk{"type": "finish", "reason": ModelStreamChunk{
-			"kind": "error", "failure": ModelStreamChunk{"code": "EMPTY_RESPONSE", "message": "model returned a completed response with no content"},
-		}}); err != nil {
-			return err
-		}
-		p.finished = true
-		return nil
 	case response.Status == "incomplete" && response.FinishReason == "max_output_tokens", response.Status == "length" && response.FinishReason == "length":
 		reason = "max-tokens"
 	case response.Status == "completed" || response.Status == "":

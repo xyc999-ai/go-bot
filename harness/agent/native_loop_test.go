@@ -1185,52 +1185,78 @@ func TestNativeLoopDoesNotRetryTerminalModelFailure(t *testing.T) {
 	}
 }
 
-type nativeEmptyThenAnswerModel struct{ calls int }
+type nativeEmptyThenAnswerModel struct {
+	calls int
+	usage *session.ModelUsage
+}
 
 func (m *nativeEmptyThenAnswerModel) Complete(context.Context, []Message, []ToolSpec) (session.AssistantMessage, error) {
 	m.calls++
 	if m.calls == 1 {
-		return session.AssistantMessage{}, nil
+		return session.AssistantMessage{Usage: m.usage}, nil
 	}
 	return session.AssistantMessage{Content: "not empty"}, nil
 }
 
-func TestNativeLoopRetriesEmptyCompletionWithoutPublishingIt(t *testing.T) {
-	header := sessionformat.Header{Type: "session", Version: 4, ID: "native-empty", CreatedAt: 1}
-	s, err := sessionformat.NewLiveSession(header, &nativeTestJournal{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	model := &nativeEmptyThenAnswerModel{}
-	loop, err := NewNativeLoop(s, model, "provider", "model", "prompt", nil, 2, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	loop.retryPolicy.wait = func(context.Context, time.Duration) error { return nil }
-	if answer, err := loop.RunTextTurn(context.Background(), "answer"); err != nil || answer != "not empty" || model.calls != 2 {
-		t.Fatalf("empty completion recovery = %q, %v; calls=%d", answer, err, model.calls)
-	}
-	var attempts, assistants int
-	for _, event := range s.DurableEvents() {
-		switch event.Type {
-		case "assistant/attempt":
-			attempts++
-		case "assistant/message":
-			assistants++
-		case "llm/retry":
-			if !strings.Contains(string(event.Data), `"code":"EMPTY_RESPONSE"`) {
-				t.Fatalf("wrong failure code: %s", event.Data)
+func TestNativeLoopCompletesEmptyResponseWithoutRetry(t *testing.T) {
+	for _, usage := range []*session.ModelUsage{nil, {InputTokens: 100, OutputTokens: 4, TotalTokens: 104}} {
+		t.Run(fmt.Sprintf("usage=%v", usage != nil), func(t *testing.T) {
+			header := sessionformat.Header{Type: "session", Version: 4, ID: "native-empty", CreatedAt: 1}
+			s, err := sessionformat.NewLiveSession(header, &nativeTestJournal{})
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-	}
-	if attempts != 1 || assistants != 1 {
-		t.Fatalf("empty attempt reached model surface: attempts=%d assistants=%d", attempts, assistants)
-	}
-	if err := sessionformat.ValidateV4Relationships(s.Events()); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Close(); err != nil {
-		t.Fatal(err)
+			model := &nativeEmptyThenAnswerModel{usage: usage}
+			loop, err := NewNativeLoop(s, model, "provider", "model", "prompt", nil, 2, 2)
+			if err != nil {
+				t.Fatal(err)
+			}
+			loop.retryPolicy.wait = func(context.Context, time.Duration) error { return nil }
+			if answer, err := loop.RunTextTurn(context.Background(), "no reply needed"); err != nil || answer != "" || model.calls != 1 {
+				t.Fatalf("empty completion = %q, %v; calls=%d", answer, err, model.calls)
+			}
+			var assistants, ends int
+			for _, event := range s.DurableEvents() {
+				switch event.Type {
+				case "assistant/attempt", "llm/retry", "llm/retry-started":
+					t.Fatalf("successful empty completion produced %s", event.Type)
+				case "assistant/message":
+					assistants++
+					if !strings.Contains(string(event.Data), `"content":[]`) || !strings.Contains(string(event.Data), `"kind":"stop"`) {
+						t.Fatalf("empty completion was not preserved: %s", event.Data)
+					}
+					if usage != nil && !strings.Contains(string(event.Data), `"outputTokens":4`) {
+						t.Fatalf("empty completion lost usage: %s", event.Data)
+					}
+				case "turn/end":
+					ends++
+					if !strings.Contains(string(event.Data), `"kind":"completed"`) {
+						t.Fatalf("empty completion failed the turn: %s", event.Data)
+					}
+				}
+			}
+			if assistants != 1 || ends != 1 {
+				t.Fatalf("empty completion history: assistants=%d ends=%d", assistants, ends)
+			}
+			messages, err := nativeModelMessages(s, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, message := range messages {
+				if message.Role == "assistant" {
+					t.Fatal("empty completion leaked into the next model request")
+				}
+			}
+			if answer, err := loop.RunTextTurn(context.Background(), "now answer"); err != nil || answer != "not empty" || model.calls != 2 {
+				t.Fatalf("turn after empty completion = %q, %v; calls=%d", answer, err, model.calls)
+			}
+			if err := sessionformat.ValidateV4Relationships(s.Events()); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 

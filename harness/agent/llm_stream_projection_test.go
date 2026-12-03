@@ -83,7 +83,7 @@ func TestLLMStreamProjectionChatToolStartDoesNotInventEmptyArguments(t *testing.
 	}
 }
 
-func TestLLMStreamProjectionMarksCompletedEmptyResponseAsFailedAttempt(t *testing.T) {
+func TestLLMStreamProjectionCompletesEmptyResponse(t *testing.T) {
 	var chunks []ModelStreamChunk
 	p := newLLMStreamProjection(llm.Responses, func(chunk ModelStreamChunk) error {
 		chunks = append(chunks, chunk)
@@ -93,9 +93,8 @@ func TestLLMStreamProjectionMarksCompletedEmptyResponseAsFailedAttempt(t *testin
 		t.Fatal(err)
 	}
 	if len(chunks) != 1 || chunks[0]["type"] != "finish" ||
-		chunks[0]["reason"].(ModelStreamChunk)["kind"] != "error" ||
-		chunks[0]["reason"].(ModelStreamChunk)["failure"].(ModelStreamChunk)["code"] != "EMPTY_RESPONSE" {
-		t.Fatalf("empty response finished as success: %#v", chunks)
+		chunks[0]["reason"].(ModelStreamChunk)["kind"] != "stop" {
+		t.Fatalf("empty response did not finish normally: %#v", chunks)
 	}
 }
 
