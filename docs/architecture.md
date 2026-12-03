@@ -96,9 +96,16 @@ composition. Background results use a fresh per-turn `structured_output` wrapper
 and are accepted only after successful tool/result and turn/end commits.
 
 The Host owns an independent AI-selected timer and a change-trigger window.
-Bounded recent dialogue comes from the existing SQLite message index, filtered
-to visible user/assistant text; research has its own journal. Standard time-context
-is sampled before each run through the existing Inbox. Only an explicit notify
+Each trigger summarizes every readable user conversation active in the last
+seven days, using its committed current surface: effective checkpoints and later
+messages, including the ordinary tool and attachment projection. Source Sessions
+are unchanged. Each summary has a 4,096-token estimated injection budget; omitted
+or unavailable content is marked and does not prevent research. Results carry
+the session ID, latest activity time, summary and completeness status through the
+existing runtime-context snapshot. Research has its own journal and compaction;
+the SQLite message index remains available for on-demand session_search.
+Standard time-context is sampled before each run through the existing Inbox.
+Only an explicit notify
 decision creates an `agent-message` in the main chat's next-turn queue. There is
 no automatic child-settled report or main-chat worthiness review. The usual SSE
 projection sends the main Agent's resulting reply, without exposing the relay

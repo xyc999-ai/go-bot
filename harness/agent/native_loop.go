@@ -1274,13 +1274,16 @@ func nativeModelMessagesCached(s *sessionformat.LiveSession, resolveFile NativeF
 	if err != nil {
 		return nil, err
 	}
+	return nativeSurfaceModelMessages(surface, s.ToolCallName, resolveFile, cache)
+}
 
+func nativeSurfaceModelMessages(surface sessionformat.Surface, toolName func(string) string, resolveFile NativeFilePathResolver, cache map[uint64]nativeModelCacheEntry) ([]Message, error) {
 	messages := make([]Message, 0, len(surface.Messages))
 	retained := make(map[uint64]bool, len(surface.MessageSeqs))
 	for index, raw := range surface.Messages {
 		seq := surface.MessageSeqs[index]
 		retained[seq] = true
-		if cached, ok := cache[seq]; ok && bytes.Equal(cached.raw, raw) && (cached.message.Role != "tool" || cached.message.ToolName == s.ToolCallName(cached.message.ToolCallID)) {
+		if cached, ok := cache[seq]; ok && bytes.Equal(cached.raw, raw) && (cached.message.Role != "tool" || cached.message.ToolName == toolName(cached.message.ToolCallID)) {
 			messages = append(messages, cloneNativeModelMessage(cached.message))
 			continue
 		}
@@ -1375,7 +1378,7 @@ func nativeModelMessagesCached(s *sessionformat.LiveSession, resolveFile NativeF
 		message.ContentBlocksComplete = true
 		message.OrderedAssistantBlocks = assistantOrder
 		if value.Role == "tool" {
-			message.ToolName = s.ToolCallName(value.ToolCallID)
+			message.ToolName = toolName(value.ToolCallID)
 			if message.ToolName == "" {
 				return nil, fmt.Errorf("tool result %q has no prior call", value.ToolCallID)
 			}

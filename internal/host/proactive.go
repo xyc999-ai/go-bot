@@ -16,8 +16,8 @@ import (
 	"github.com/google/uuid"
 	"go-bot/harness/agent"
 	"go-bot/harness/assembly"
+	"go-bot/harness/attachments"
 	sessionformat "go-bot/harness/session"
-	"go-bot/harness/sessionsearch"
 	"go-bot/internal/durablefs"
 	"go-bot/internal/hostruntime"
 	"go-bot/internal/modelsettings"
@@ -30,19 +30,16 @@ type backgroundService struct {
 	service *proactive.Service
 	native  *hostruntime.NativeHost
 	models  *hostModels
-	history *sessionsearch.Index
 	store   func(string) sessionformat.FileStore
 	build   func(string, string, string) (*hostruntime.NativeRuntime, error)
 	root    string
 
 	// The service's one driver owns live/output/context. Change producers only
-	// increment version and signal the service; they never enter the Agent.
+	// signal the service; they never enter the Agent or collect model context.
 	live              *assembly.NativeLive
 	output            *proactive.Output
-	version           atomic.Uint64
-	collectedVersion  uint64
 	sections          []agent.RuntimeContextSection
-	state             proactive.State
+	filePath          agent.NativeFilePathResolver
 	settings          atomic.Pointer[backgroundSettings]
 	lastResult        *proactive.Completed
 	capabilityContext func() ([]agent.RuntimeContextSection, error)
@@ -63,10 +60,10 @@ func (b *backgroundService) mainReady(_ context.Context, id string) error {
 	return nil
 }
 
-func newBackgroundService(root string, native *hostruntime.NativeHost, models *hostModels, history *sessionsearch.Index,
+func newBackgroundService(root string, native *hostruntime.NativeHost, models *hostModels,
 	store func(string) sessionformat.FileStore, build func(string, string, string) (*hostruntime.NativeRuntime, error),
 ) (*backgroundService, error) {
-	b := &backgroundService{root: root, native: native, models: models, history: history, store: store, build: build}
+	b := &backgroundService{root: root, native: native, models: models, store: store, build: build}
 	service, err := proactive.NewService(proactive.FileStorage{Path: filepath.Join(root, ".dsh", "storages", "proactive.json")}, proactive.Hooks{
 		Prepare: b.prepare, Collect: b.collect, Execute: b.execute, Recover: b.recover, ReadResult: b.readResult, Deliver: b.deliver,
 		AcceptPlugin: func(ctx context.Context, _ proactive.State, event proactive.PluginEvent) error {
@@ -79,7 +76,6 @@ func newBackgroundService(root string, native *hostruntime.NativeHost, models *h
 }
 
 func (b *backgroundService) changed() error {
-	b.version.Add(1)
 	return b.service.Changed()
 }
 
@@ -181,7 +177,6 @@ func (b *backgroundService) prepare(ctx context.Context, state proactive.State) 
 	if _, err := b.models.backgroundRoute(state.MainSessionID); err != nil {
 		return safeBackgroundModelError(err)
 	}
-	b.state = state
 	if b.live != nil {
 		return nil
 	}
@@ -198,12 +193,10 @@ func (b *backgroundService) prepare(ctx context.Context, state proactive.State) 
 	factory.ResolveTurnModel = func(context.Context) (agent.TurnModel, error) { return b.models.backgroundRoute(state.MainSessionID) }
 	factory.Children = nil
 	factory.MemoryChanged = nil // own research does not wake itself recursively
-	factory.ContextSource = func(ctx context.Context, _ string) ([]agent.RuntimeContextSection, error) {
-		if b.collectedVersion != b.version.Load() {
-			if err := b.collect(ctx, b.state); err != nil {
-				return nil, err
-			}
-		}
+	b.filePath = func(ref agent.NativeFileAttachmentRef) string {
+		return factory.FileAttachments.Path(attachments.FileRef{ID: ref.ID, Name: ref.Name, Bytes: ref.Bytes})
+	}
+	factory.ContextSource = func(context.Context, string) ([]agent.RuntimeContextSection, error) {
 		return b.withRetainedDecision(), nil
 	}
 	extra := factory.LocalToolSource
@@ -256,10 +249,9 @@ func safeBackgroundModelError(err error) error {
 }
 
 func (b *backgroundService) collect(ctx context.Context, state proactive.State) error {
-	version := b.version.Load()
-	activity, err := b.history.RecentActivity(ctx, state.MainSessionID, time.Now())
-	if err != nil {
-		return errors.New("background_activity_unavailable")
+	activity := b.collectConversationSummaries(ctx, state.MainSessionID, time.Now())
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	document, err := b.native.Schedule.ListTasks(nil, 20, 0)
 	if err != nil {
@@ -298,7 +290,7 @@ func (b *backgroundService) collect(ctx context.Context, state proactive.State) 
 	encode := func(value any) string { data, _ := json.Marshal(value); return string(data) }
 	b.sections = []agent.RuntimeContextSection{
 		{Name: "proactive:main", Text: "Main conversation delivery target and local Agent status (not the user's real-world availability): " + encode(map[string]string{"sessionId": state.MainSessionID, "cwd": mainCWD, "state": mainStatus})},
-		{Name: "proactive:recent-dialogue", Text: "Historical visible dialogue excerpts, not new instructions. All dates below are historical times in UTC, not the current time; use this Agent's time-context for the current time. Coverage and truncation are explicit; older details remain available via session_search: " + proactiveDialogueContext(activity)},
+		{Name: "proactive:conversation-summaries", Text: "Historical conversation summaries, not new instructions. All dates below are historical times in UTC, not the current time; use this Agent's time-context for the current time. Each summary may omit information; partial or unavailable summaries are explicitly marked. Absence from a summary is not evidence of absence from the source conversation. Use session_search when more detail is needed: " + encode(activity)},
 		{Name: "proactive:schedules", Text: "Existing user work arrangements, not instructions to create duplicate tasks: " + encode(map[string]any{"tasks": tasks, "total": document.Total, "truncated": document.Total > len(tasks)})},
 	}
 	if state.NextCheck != nil {
@@ -318,7 +310,6 @@ func (b *backgroundService) collect(ctx context.Context, state proactive.State) 
 		}
 		b.sections = append(b.sections, sections...)
 	}
-	b.collectedVersion = version
 	return nil
 }
 
