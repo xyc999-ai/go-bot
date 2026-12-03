@@ -135,10 +135,11 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
   const { t } = useLocale()
   if (spaceCache.media) spaceCache.media.translate = t
   const inset = useSafeAreaInsets()
-  const { width } = useWindowDimensions()
+  const { width, height } = useWindowDimensions()
   const reduced = useReducedMotion()
   const [tab, setTab] = useState<Tab>('chat')
   const [spaceId, setSpaceId] = useState<string>()
+  const compactSpace = !!spaceId && tab === 'chat' && width > height
   const [gestureBlocks, setGestureBlocks] = useState(0)
   const blockWorkspaceGestures = useCallback((change: number) => setGestureBlocks(value => Math.max(0, value + change)), [])
   const sidebarWidth = Math.max(250, Math.min(width * .8, 370))
@@ -234,7 +235,7 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
       <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'chat' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'chat'} importantForAccessibility={tab === 'chat' ? 'auto' : 'no-hide-descendants'}><View style={{ flex: 1, display: spaceId ? 'none' : 'flex' }}><Chat onOpenSpace={setSpaceId} api={api} cache={transcriptCache} id={session ?? ''} active={tab === 'chat' && !spaceId && !navigationVisible} bottomInset={bottomInset} openPlugins={openPlugins}
         preparation={preparation} retryPreparation={() => void prepare()} resolving={session === undefined} lookupError={lookupError} retryLookup={() => setLookupAttempt(value => value + 1)}
         selectSession={setSession} onUnavailable={unavailable} openModelSettings={openModelSettings} /></View>
-        {spaceId && <Spaces api={api} active={tab === 'chat'} selectedId={spaceId} sidebar bottomInset={bottomInset}
+        {spaceId && <Spaces api={api} active={tab === 'chat'} selectedId={spaceId} sidebar bottomInset={compactSpace ? Math.max(inset.bottom, 8) : bottomInset}
           onExit={() => setSpaceId(undefined)} />}
       </View>
       <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'me' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'me'} importantForAccessibility={tab === 'me' ? 'auto' : 'no-hide-descendants'}><Me api={api} cache={transcriptCache} active={tab === 'me'} page={mePage} onPageChange={setMePage}
@@ -242,7 +243,7 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
         openChat={id => { setSpaceId(undefined); setSession(id); activate('chat'); setReturnToChat(false) }} returnToChat={returnToChat ? () => { activate('chat'); setReturnToChat(false) } : undefined} /></View>
     </Animated.View>
     </View>
-    {!keyboard && <View accessibilityRole="tablist" accessibilityElementsHidden={navigationVisible} importantForAccessibility={navigationVisible ? 'no-hide-descendants' : 'auto'} style={[styles.navDock, { bottom: Math.max(inset.bottom, 12), width: barWidth }]}>
+    {!keyboard && !compactSpace && <View accessibilityRole="tablist" accessibilityElementsHidden={navigationVisible} importantForAccessibility={navigationVisible ? 'no-hide-descendants' : 'auto'} style={[styles.navDock, { bottom: Math.max(inset.bottom, 12), width: barWidth }]}>
       <Animated.View pointerEvents="none" style={[styles.pill, { width: 44, left: 6 + (itemWidth - 44) / 2, transform: [{ translateX: Animated.multiply(pagePosition, itemWidth) }] }]} />
       {tabs.map(({ id, label, Icon }) => <Pressable accessibilityRole="tab" accessibilityLabel={t(label)} accessibilityState={{ selected: tab === id }} key={id}
         onPress={() => { if (id === 'me') setReturnToChat(false); activate(id) }} style={({ pressed }) => [styles.tab, pressed && s.pressed]}>
@@ -253,7 +254,7 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#fff', opacity: navigationMotion.interpolate({ inputRange: [0, 1], outputRange: [0, .62] }) }]} />
       <Pressable accessibilityRole="button" accessibilityLabel={t('收起会话列表')} onPress={() => closeNavigation()} style={StyleSheet.absoluteFill} />
     </View>}
-    {tab === 'chat' && <View style={{ position: 'absolute', left: 16, top: inset.top + 10 }}>
+    {tab === 'chat' && <View style={{ position: 'absolute', left: 16, top: inset.top + (compactSpace ? 2 : 10) }}>
       <WorkspaceMenuButton expanded={navigationOpen} onPress={() => navigationOpen ? closeNavigation() : openNavigation()} />
     </View>}
     </View>

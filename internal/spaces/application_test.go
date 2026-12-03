@@ -19,7 +19,7 @@ func TestApplicationDirectoryIsCompleteAndSeparateFromUploads(t *testing.T) {
 		t.Fatal(err)
 	}
 	project := t.TempDir()
-	files := map[string]string{"index.html": `<html><head><script type="module" src="./code/main.js"></script></head><body><img src="./media/cover.png"></body></html>`, "code/main.js": `import './part.js';fetch('../models/scene.gltf')`, "code/part.js": "export const ready=true", "media/cover.png": "static image", "media/movie.mp4": "0123456789", "models/scene.gltf": `{"buffers":[{"uri":"geometry.bin"}]}`, "models/geometry.bin": "model bytes", "a folder/文件.dat": "ordinary file"}
+	files := map[string]string{"index.html": `<html><head><script type="module" src="./code/main.js"></script></head><body><img src="./media/cover.png"></body></html>`, "code/main.js": `import './part.js';fetch('../models/scene.gltf')`, "code/part.js": "export const ready=true", "code/worker.mjs": `import './part.js';self.postMessage('ready')`, "media/cover.png": "static image", "media/active.svg": `<svg xmlns="http://www.w3.org/2000/svg"><script>parent.document</script></svg>`, "media/movie.mp4": "0123456789", "models/scene.gltf": `{"buffers":[{"uri":"geometry.bin"}]}`, "models/geometry.bin": "model bytes", "a folder/文件.dat": "ordinary file"}
 	for name, text := range files {
 		target := filepath.Join(project, filepath.FromSlash(name))
 		os.MkdirAll(filepath.Dir(target), 0700)
@@ -41,8 +41,16 @@ func TestApplicationDirectoryIsCompleteAndSeparateFromUploads(t *testing.T) {
 		if w.Code != 200 || w.Body.String() != text {
 			t.Fatalf("%s: %d %s", name, w.Code, w.Body.String())
 		}
-		if w.Header().Get("Content-Security-Policy") != "sandbox; default-src 'none'" {
-			t.Fatal("application files can become Controller-origin documents", name)
+		policy := w.Header().Get("Content-Security-Policy")
+		if name == "index.html" || name == "media/active.svg" {
+			if policy != "sandbox; default-src 'none'" {
+				t.Fatal("application documents can gain Controller origin", name, policy)
+			}
+		} else if policy != "" {
+			t.Fatal("document policy imposed on an application resource", name, policy)
+		}
+		if w.Header().Get("X-Content-Type-Options") != "nosniff" {
+			t.Fatal("application resource can be sniffed as an active document", name)
 		}
 	}
 	app, err := s.Application(ctx, v.ID)

@@ -292,9 +292,13 @@ func (s *Store) serveApplicationFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("ETag", fmt.Sprintf(`"%x-%x"`, info.ModTime().UnixNano(), info.Size()))
-	// A directly opened HTML, SVG or other document must never gain the
-	// Controller's origin. Subresources use the enclosing app's own policy.
-	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	// Keep directly opened documents from gaining the Controller's origin.
+	// A document policy on JS responses also becomes a Worker's execution policy
+	// and blocks its imports/WASM. Non-document resources use the app's policy.
+	switch strings.SplitN(kind, ";", 2)[0] {
+	case "text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml":
+		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	}
 	http.ServeContent(w, r, name, info.ModTime(), f)
 }
 
