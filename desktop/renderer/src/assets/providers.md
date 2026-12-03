@@ -87,6 +87,7 @@ Host uses that registry to resolve the provider.
 | `brave` | Brave Search, LLM Context endpoint | Search API key with LLM Context access from [Brave dashboard](https://api-dashboard.search.brave.com/). [Official API](https://api-dashboard.search.brave.com/documentation/services/llm-context) |
 | `firecrawl` | Firecrawl Search, web results | Firecrawl API key from [Firecrawl dashboard](https://www.firecrawl.dev/app/api-keys). [Official API](https://docs.firecrawl.dev/api-reference/endpoint/search) |
 | `keenable` | Keenable Search | Optional. Works without a key; a key from the [Keenable console](https://keenable.ai/console) raises rate limits. [Official API](https://docs.keenable.ai/api-reference) |
+| `specstream` | SpecStream Web Search, fast tier | SpecStream API key from [specstream.ai](https://specstream.ai) |
 
 In **Settings → Web search**, set up a service, save its API key, then choose
 **Use provider**. A service that needs no key (Keenable) can be chosen with
@@ -124,6 +125,12 @@ The key only raises rate limits; the keyless endpoint allows 1,000 requests per
 hour per IP. Requests send `X-Keenable-Title: Go Bot` and at most 50 results.
 Each result's `snippet` is page text, so it becomes the source summary, with no
 publication date. HTTP 429 maps to rate limiting.
+
+SpecStream calls `GET https://api.specstream.ai/v1/web-search` with Bearer
+authentication, `speed=fast` and at most 20 results (`num`). Results are read
+from `data.sources`: each keeps its URL, title, `snippet` (or its highlights
+joined when the snippet is empty) and `published` date when present. HTTP 402
+(out of SpecStream credit) maps to a quota error and 429 to rate limiting.
 
 Search and extraction remain distinct:
 search-only providers are not forced to fetch pages. Results use URL/title,

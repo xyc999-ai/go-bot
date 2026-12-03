@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -36,6 +37,24 @@ func PostHeaders(ctx context.Context, client *http.Client, endpoint string, head
 		return 0, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	return send(client, req, headers, output, limit)
+}
+
+// Get is Post for a service that takes its input in the URL query.
+func Get(ctx context.Context, client *http.Client, endpoint string, query url.Values, headers map[string]string, output any, limit int64) (int, error) {
+	address, err := url.Parse(endpoint)
+	if err != nil {
+		return 0, err
+	}
+	address.RawQuery = query.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address.String(), nil)
+	if err != nil {
+		return 0, err
+	}
+	return send(client, req, headers, output, limit)
+}
+
+func send(client *http.Client, req *http.Request, headers map[string]string, output any, limit int64) (int, error) {
 	for name, value := range headers {
 		req.Header.Set(name, value)
 	}

@@ -10,6 +10,7 @@ const keyHelp: Record<string, { label: string; url: string }> = {
   tavily: { label: 'Tavily API key', url: 'https://app.tavily.com/' },
   firecrawl: { label: 'Firecrawl API key', url: 'https://www.firecrawl.dev/app/api-keys' },
   keenable: { label: 'Keenable API key', url: 'https://keenable.ai/console' },
+  specstream: { label: 'SpecStream API key', url: 'https://specstream.ai' },
   deepseek: { label: 'DeepSeek Search API', url: 'https://platform.deepseek.com/' },
   zhipu: { label: 'BigModel API key', url: 'https://bigmodel.cn/usercenter/proj-mgmt/apikeys' },
   doubao: { label: 'Doubao Search Custom API key', url: 'https://docs.volcengine.com/docs/networked-search/networked-search?lang=zh' },
