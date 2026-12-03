@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"go-bot/harness/session"
 	"go-bot/internal/modeldata"
 	"go-bot/internal/testsupport/session"
 	"go-bot/thirdparty/llm"
@@ -39,6 +40,59 @@ func (c *capturingLLMTransport) GenerateWithProtocol(_ context.Context, protocol
 	c.calls++
 	c.protocol, c.request = protocol, request
 	return c.response, c.err
+}
+
+func TestLLMAdapterEmptyStreamAfterToolCompletesTurn(t *testing.T) {
+	requests := make(chan struct{}, 10)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests <- struct{}{}
+		w.Header().Set("Content-Type", "text/event-stream")
+		if len(requests) == 1 {
+			_, _ = w.Write([]byte("data: " + `{"type":"response.completed","response":{"status":"completed","output":[{"id":"fc-1","type":"function_call","call_id":"call-1","name":"echo","arguments":"{}"}]}}` + "\n\n"))
+			return
+		}
+		_, _ = w.Write([]byte("data: " + `{"type":"response.completed","response":{"status":"completed","output":[],"usage":{"input_tokens":184160,"output_tokens":4,"total_tokens":184164,"input_tokens_details":{"cached_tokens":183936}}}}` + "\n\n"))
+	}))
+	defer server.Close()
+	client, err := llm.NewClient(llm.Endpoint{BaseURL: server.URL, APIKey: "test-key"}, "model", server.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, err := sessionformat.NewLiveSession(sessionformat.Header{Type: "session", Version: 4, ID: "empty-after-tool", CreatedAt: 1}, &nativeTestJournal{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer live.Close()
+	tool := &nativeTestTool{}
+	loop, err := NewNativeLoop(live, LLMAdapter{Transport: client, Protocol: llm.Responses}, "provider", "model", "prompt", []Tool{tool}, 3, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if answer, err := loop.RunTextTurn(context.Background(), "show the result without extra text"); err != nil || answer != "" || len(requests) != 2 || tool.calls != 1 {
+		t.Fatalf("empty stream after tool: answer=%q err=%v requests=%d tools=%d", answer, err, len(requests), tool.calls)
+	}
+	var completed, emptyAssistant bool
+	for _, event := range live.DurableEvents() {
+		switch event.Type {
+		case "assistant/attempt", "llm/retry", "llm/retry-started":
+			t.Fatalf("successful empty stream produced %s", event.Type)
+		case "assistant/message":
+			if strings.Contains(string(event.Data), `"content":[]`) {
+				emptyAssistant = true
+				if !strings.Contains(string(event.Data), `"kind":"stop"`) || !strings.Contains(string(event.Data), `"outputTokens":4`) {
+					t.Fatalf("empty stream lost successful finish or usage: %s", event.Data)
+				}
+			}
+		case "turn/end":
+			completed = strings.Contains(string(event.Data), `"kind":"completed"`)
+		}
+	}
+	if !completed || !emptyAssistant {
+		t.Fatalf("empty stream did not settle normally: completed=%v emptyAssistant=%v", completed, emptyAssistant)
+	}
+	if err := sessionformat.ValidateV4Relationships(live.DurableEvents()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestLLMAdapterStreamDeliversProviderDeltaBeforeCompletion(t *testing.T) {

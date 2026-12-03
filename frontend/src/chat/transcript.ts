@@ -108,6 +108,8 @@ export type Transcript = {
   messages: Message[]
   seenThrough: number
   activeTurn: number | null
+  // Announce an empty final model step only after the turn completes normally.
+  emptyReplyTurn?: number
   draft: Attempt | null
   queue: QueueItem[]
   questions: PendingQuestion[]
@@ -190,6 +192,7 @@ export function applySessionEvent(previous: Transcript, event: SessionEvent): Tr
       if (state.draft && state.draft.turn === turn && state.draft.step === step && event.seq > state.draft.startedAfterSeq) {
         state = { ...state, draft: null }
       }
+      state = { ...state, emptyReplyTurn: message.blocks.every(block => block.type === 'text' && !block.text.trim()) ? turn : undefined }
       return appendMessage(state, 'assistant', message, turn, step)
     }
     case 'tool/call': {
@@ -205,9 +208,11 @@ export function applySessionEvent(previous: Transcript, event: SessionEvent): Tr
       return { ...state, activeTurn: (event.data as { turn: number }).turn }
     case 'turn/end': {
       const { turn, reason } = event.data as { turn: number; reason?: { kind?: string; error?: { code?: string } } }
+      const emptyReply = state.emptyReplyTurn === turn
       state = {
         ...state,
         activeTurn: state.activeTurn === turn ? null : state.activeTurn,
+        emptyReplyTurn: emptyReply ? undefined : state.emptyReplyTurn,
         draft: state.draft && state.draft.turn === turn && event.seq > state.draft.startedAfterSeq ? null : state.draft,
       }
       if (reason?.kind && reason.kind !== 'completed') {
@@ -216,6 +221,9 @@ export function applySessionEvent(previous: Transcript, event: SessionEvent): Tr
           : reason.kind === 'error' && reason.error?.code === 'AI_BILLING_OR_QUOTA_EXHAUSTED'
             ? 'Insufficient model service balance.' : 'The agent could not finish its reply.'
         return appendMessage(state, 'notice', textMessage('turn-end/' + event.seq, issue, 'notice'))
+      }
+      if (reason?.kind === 'completed' && emptyReply) {
+        return appendMessage(state, 'notice', textMessage('turn-end/' + event.seq, 'No text reply.', 'notice'))
       }
       return state
     }

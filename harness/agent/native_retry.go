@@ -69,8 +69,6 @@ type nativeLlmFailure struct {
 	RequestID            string `json:"requestId,omitempty"`
 }
 
-var errNativeEmptyResponse = errors.New("model completed without content blocks")
-
 func nativeModelFailure(err error) (nativeLlmFailure, bool) {
 	failure := nativeLlmFailure{Message: err.Error(), Code: "UNKNOWN"}
 	var offload *ImageOffloadRequiredError
@@ -78,10 +76,6 @@ func nativeModelFailure(err error) (nativeLlmFailure, bool) {
 		failure.Code = "IMAGE_OFFLOAD_REQUIRED"
 		failure.OffloadImages = offload.Count
 		return failure, false
-	}
-	if errors.Is(err, errNativeEmptyResponse) {
-		failure.Code = "EMPTY_RESPONSE"
-		return failure, true
 	}
 	var modelErr *llm.ModelError
 	if !errors.As(err, &modelErr) || modelErr == nil {
@@ -133,9 +127,6 @@ func (a *NativeLoop) completeNativeStep(ctx context.Context, turn uint64, step i
 		response, err := a.completeAttemptModel(ctx, turn, step, messages)
 		if errors.Is(err, ErrModelCallBudget) {
 			return modeldata.AssistantMessage{}, err
-		}
-		if err == nil && !response.MaxTokens && response.Content == "" && len(response.ToolCalls) == 0 && len(response.OutputBlocks) == 0 {
-			err = errNativeEmptyResponse
 		}
 		if err == nil {
 			return response, nil

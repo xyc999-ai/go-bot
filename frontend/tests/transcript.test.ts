@@ -179,6 +179,40 @@ test('user attachments retain mixed upload order before text; assistant interlea
 })
 
 
+test('completed empty replies show a neutral notice in live events and history', () => {
+  for (const blocks of [[], [{ id: 'blank', type: 'text', text: ' \n' }]]) {
+    const events = [
+      { seq: 1, type: 'turn/start', data: { turn: 1 } },
+      { seq: 2, type: 'assistant/message', data: { turn: 1, step: 1, message: { id: 'card', blocks: [
+        { id: 'show', type: 'tool', name: 'showspace', callId: 'show-call' },
+      ] } } },
+      { seq: 3, type: 'assistant/message', data: { turn: 1, step: 2, message: { id: 'empty', blocks } } },
+      { seq: 4, type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+    ]
+    const beforeEnd = events.slice(0, -1).reduce(applySessionEvent, emptyTranscript())
+    assert.equal(beforeEnd.messages.some(message => message.role === 'notice'), false)
+    const history = events.reduce(applySessionEvent, emptyTranscript())
+    const live = events.reduce((state, event) => applyStreamEvent(state, 'session', event), emptyTranscript())
+    assert.deepEqual(live, history)
+    assert.equal(history.activeTurn, null)
+    assert.deepEqual(history.messages.filter(message => message.role === 'notice').map(messageText), ['No text reply.'])
+    assert.equal(applySessionEvent(history, events.at(-1)!), history)
+    const failed = [...events.slice(0, -1), { ...events.at(-1)!, data: { turn: 1, reason: { kind: 'error' } } }]
+      .reduce(applySessionEvent, emptyTranscript())
+    assert.deepEqual(failed.messages.filter(message => message.role === 'notice').map(messageText), ['The agent could not finish its reply.'])
+  }
+})
+
+test('a later text reply clears the empty reply notice', () => {
+  const events = [
+    { seq: 1, type: 'assistant/message', data: { turn: 1, message: { id: 'empty', blocks: [] } } },
+    { seq: 2, type: 'assistant/message', data: { turn: 1, message: textMessage('answer', 'Done', 'assistant') } },
+    { seq: 3, type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+  ]
+  const state = events.reduce(applySessionEvent, emptyTranscript())
+  assert.deepEqual(state.messages.map(messageText), ['Done'])
+})
+
 test('only model billing failures replace the generic failure notice in live events and history', () => {
   for (const [kind, code, expected] of [
     ['error', 'AI_BILLING_OR_QUOTA_EXHAUSTED', 'Insufficient model service balance.'],
