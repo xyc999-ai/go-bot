@@ -114,8 +114,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Try the macOS 15 ARM64 image while macos-26 cannot acquire runners.
-          - runner: macos-15
+          - runner: macos-26
             arch: arm64
           - runner: macos-26-intel
             arch: x64
@@ -130,16 +129,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare.outputs.commit }}
-      - name: Select Xcode 26 for ARM64 notarization
-        if: matrix.arch == 'arm64'
-        env:
-          # macos-15 defaults to Xcode 16.4; individual API keys require 26+.
-          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-        run: |
-          set -euo pipefail
-          test -d "$DEVELOPER_DIR"
-          xcodebuild -version
-          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
