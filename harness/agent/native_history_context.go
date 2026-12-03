@@ -1,0 +1,33 @@
+package agent
+
+import (
+	"encoding/json"
+
+	sessionformat "go-bot/harness/session"
+)
+
+// ProjectHistoryContext uses the normal model-message projection on a detached,
+// committed history cut. Replacements and image offloads are replayed without
+// changing the source Session or constructing another live Agent.
+func ProjectHistoryContext(events []sessionformat.Event, resolveFile NativeFilePathResolver) (sessionformat.Surface, []Message, error) {
+	surface, err := sessionformat.FoldSurface(events)
+	if err != nil {
+		return surface, nil, err
+	}
+	names := make(map[string]string)
+	for _, raw := range surface.Messages {
+		var message struct {
+			Content []struct{ Type, ID, Name string }
+		}
+		if err := json.Unmarshal(raw, &message); err != nil {
+			return surface, nil, err
+		}
+		for _, block := range message.Content {
+			if block.Type == "tool-call" {
+				names[block.ID] = block.Name
+			}
+		}
+	}
+	messages, err := nativeSurfaceModelMessages(surface, func(id string) string { return names[id] }, resolveFile, nil)
+	return surface, messages, err
+}

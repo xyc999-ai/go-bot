@@ -58,6 +58,11 @@ provided by the service; a Claude model name alone does not determine its API
 format. The adapter targets API-key-based Messages endpoints, not Bedrock,
 Vertex or Claude subscription login.
 
+Anthropic requests use a default `max_tokens` of 65,536 when the caller does not
+specify an output budget. Explicit budgets, including compaction and session-title
+budgets, take precedence. This is a shared default, not a discovered model limit;
+the Host does not query model capabilities to choose it.
+
 Keys stay in the account's Redis `llm` field and are synchronized to the Host.
 Public settings return `hasApiKey`, not the key. Saving validates configuration
 and applies it to the Host without issuing a billable model request. Missing

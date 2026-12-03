@@ -46,6 +46,14 @@ func TestControllerServesWebRoutesAndLeavesAPIRoutesDistinct(t *testing.T) {
 		if tc.mime == "text/html" && !slices.Contains(strings.Split(w.Header().Get("Content-Security-Policy"), "; "), "img-src 'self' blob: data:") {
 			t.Errorf("%s %s: policy blocks chat image blob URLs", tc.method, tc.path)
 		}
+		if tc.mime == "text/html" {
+			policy := w.Header().Get("Content-Security-Policy")
+			for _, directive := range []string{"script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:", "media-src 'self' blob: data:", "font-src 'self' blob: data:", "connect-src 'self' blob: data:", "worker-src 'self' blob: data:"} {
+				if !slices.Contains(strings.Split(policy, "; "), directive) {
+					t.Errorf("%s %s: inherited shell policy blocks Space capability %s", tc.method, tc.path, directive)
+				}
+			}
+		}
 		if w.Code != tc.status || !strings.Contains(w.Header().Get("Content-Type"), tc.mime) ||
 			!strings.Contains(w.Header().Get("Cache-Control"), tc.cache) || (tc.method == "HEAD" && w.Body.Len() != 0) {
 			t.Errorf("%s %s: status %d headers %v body %q", tc.method, tc.path, w.Code, w.Header(), w.Body.String())

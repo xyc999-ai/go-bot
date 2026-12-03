@@ -47,6 +47,7 @@ commands, use the guides above.
 | [Space design references](space-design-references.zh-CN.md) | Original awesome-design-md workspace references, initialization and retired design-Skill cleanup |
 | [Space chat cards](space-chat-cards.zh-CN.md) | ID-only showspace, shared client cache and read-only chat previews |
 | [Space execution](space-execution-plan.zh-CN.md) | Independent Space projects, normal application tooling and no chat binding |
+| [Space runtime compatibility](space-runtime-compatibility.zh-CN.md) | Local buffers, JS/WASM execution, document isolation and browser verification |
 | [Proactive assistance](proactive-discovery-plan.zh-CN.md) | Background context, wake decisions and main-chat delivery |
 | [Proactive experience evaluation](proactive-service-real-world-test-plan.zh-CN.md) | Planned week-long multi-session history and real-model observation from the user's perspective |
 | [Permissions and approvals](permission-parity-plan.zh-CN.md) | Per-session execution permissions and human approval |

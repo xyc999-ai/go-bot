@@ -102,3 +102,31 @@ test('computer name reaches the Controller stream unchanged', async () => {
   } })
   assert.equal((await run(new Request('gobot://desktop/v1/host/stream', { headers: { 'X-Go-Bot-Client': value } }))).status, 200)
 })
+
+test('Space documents retain Host isolation and worker resources do not inherit a document policy', async () => {
+  const run = gateway({ root: '/unused', getController: () => 'https://controller.example', fetchImpl: async url => {
+    const document = url.endsWith('.html') || url.endsWith('.svg')
+    return new Response('app resource', { headers: {
+      'Content-Type': document ? 'text/html' : 'text/javascript',
+      ...(document ? { 'Content-Security-Policy': "sandbox; default-src 'none'" } : {}),
+    } })
+  } })
+  for (const file of ['index.html', 'active.svg']) {
+    const response = await run(new Request('gobot://desktop/v1/spaces/owned/app/alice/' + file))
+    assert.equal(response.headers.get('content-security-policy'), "sandbox; default-src 'none'")
+  }
+  const worker = await run(new Request('gobot://desktop/v1/spaces/owned/app/alice/worker.mjs'))
+  assert.equal(worker.headers.has('content-security-policy'), false)
+  assert.equal(worker.headers.get('x-content-type-options'), 'nosniff')
+})
+
+test('desktop shell allows the local execution inherited by srcdoc apps', async () => {
+  const { CSP } = require('../electron/gateway.cjs')
+  const directives = new Map(CSP.split('; ').map(part => { const [name, ...values] = part.split(' '); return [name, values] }))
+  assert.ok(directives.get('script-src').includes("'unsafe-eval'"))
+  for (const name of ['connect-src', 'font-src', 'media-src', 'worker-src']) {
+    assert.ok(directives.get(name).includes('blob:'), name)
+    assert.ok(directives.get(name).includes('data:'), name)
+  }
+  assert.deepEqual(directives.get('connect-src'), ["'self'", 'blob:', 'data:'])
+})

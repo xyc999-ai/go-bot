@@ -2,7 +2,9 @@ const { readFile } = require('node:fs/promises')
 const path = require('node:path')
 
 const APP_ORIGIN = 'gobot://desktop'
-const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' data:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-src 'self'; base-uri 'self'; form-action 'self'"
+// Space srcdoc frames inherit the shell policy before adding their own scoped
+// policy. Permit local app resources without exposing any native capability.
+const CSP = "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob: data:; object-src 'none'; frame-src 'self'; base-uri 'self'; form-action 'self'"
 
 function controllerURL(value) {
   if (typeof value !== 'string' || value.length > 2048) throw new Error('Enter a Controller URL.')
@@ -53,7 +55,13 @@ function gateway({ root, getController, fetchImpl = fetch }) {
           await response.body?.cancel()
           return Response.json({ error: 'Controller redirected the API request. Check its address or gateway authentication.' }, { status: 502 })
         }
-        const returned = new Headers({ 'Cache-Control': 'no-store', 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff' })
+        const appFile = /^\/v1\/spaces\/[^/]+\/app\/[^/]+\//.test(url.pathname)
+        const returned = new Headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+        // Preserve the Host's document sandbox for directly opened app HTML/SVG.
+        // Leave worker/module resources free of the shell's document policy.
+        if (appFile) {
+          if (response.headers.has('content-security-policy')) returned.set('Content-Security-Policy', response.headers.get('content-security-policy'))
+        } else returned.set('Content-Security-Policy', CSP)
         for (const key of responseHeaders) if (response.headers.has(key)) returned.set(key, response.headers.get(key))
         // Preserve the body as a stream: buffering it would break SSE playback.
         return new Response(response.body, { status: response.status, headers: returned })

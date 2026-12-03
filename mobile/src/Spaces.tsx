@@ -1,7 +1,7 @@
 import { useSpaceCache, useCachedSpace } from '../../frontend/src/spaces/cacheContext'
 import { SpaceDocument } from './SpaceDocument'
 import { useEffect, useMemo, useState } from 'react'
-import { BackHandler, Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
+import { BackHandler, Keyboard, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArrowLeft, Ellipsis } from 'lucide-react-native'
 import type { Controller } from './api'
@@ -28,6 +28,8 @@ export function Spaces({
     return unsubscribe
   }, [cache, selectedId])
   const inset = useSafeAreaInsets()
+  const { width, height } = useWindowDimensions()
+  const compact = width > height
   const { t } = useLocale(),
     [rows, setRows] = useState<SpaceRow[]>([]),
     [localSelected, setSelected] = useState<SpaceRow>(),
@@ -96,7 +98,7 @@ export function Spaces({
     <View style={{ flex: 1, paddingBottom: selected ? bottomInset : 0 }}>
       {selected ? (
         <>
-          <View style={{ paddingTop: inset.top + 10, paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: .5, borderBottomColor: '#e9e9e9', backgroundColor: '#fff' }}>
+          <View style={{ paddingTop: inset.top + (compact ? 2 : 10), paddingHorizontal: 16, paddingBottom: compact ? 2 : 12, borderBottomWidth: .5, borderBottomColor: '#e9e9e9', backgroundColor: '#fff' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
               {sidebar ? <View style={{ width: 44, height: 44 }} /> : <Pressable accessibilityRole="button" accessibilityLabel={t('Back')}
                 onPress={() => { setSelected(undefined); setError('') }}

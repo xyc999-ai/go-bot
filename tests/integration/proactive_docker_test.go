@@ -26,14 +26,24 @@ func TestDockerProactiveQuietTimedNotifyAndRecovery(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 70*time.Second)
 	defer cancel()
-	var calls atomic.Int64
+	var calls, summaryCalls, mainCalls atomic.Int64
 	release := make(chan struct{})
 	model := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if fixtureTitleResponse(w, r) {
 			return
 		}
+		body, _ := io.ReadAll(r.Body)
+		if bytes.Contains(body, []byte("Summarize the conversation ABOVE as historical evidence")) {
+			if summaryCalls.Add(1) == 2 {
+				http.Error(w, "summary temporarily unavailable", 503)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "summary", "status": "completed", "output": []any{map[string]any{"type": "message", "role": "assistant", "content": []any{map[string]string{"type": "output_text", "text": "The user is planning a trip. " + strings.Repeat("Source facts. ", 2000)}}}}})
+			return
+		}
 		var input struct{ Tools []struct{ Name string } }
-		if json.NewDecoder(r.Body).Decode(&input) != nil {
+		if json.Unmarshal(body, &input) != nil {
 			w.WriteHeader(400)
 			return
 		}
@@ -59,7 +69,11 @@ func TestDockerProactiveQuietTimedNotifyAndRecovery(t *testing.T) {
 			args, _ := json.Marshal(proactive.Result{WorkSummary: "Checked available context.", NextCheck: proactive.Check{At: next.Format(time.RFC3339Nano), Reason: "Revisit the expected information."}, Notify: notify})
 			output = []any{map[string]any{"type": "function_call", "id": fmt.Sprint("out-", count), "call_id": fmt.Sprint("call-", count), "name": "structured_output", "arguments": string(args)}}
 		} else {
-			output = []any{map[string]any{"type": "message", "id": "reply", "role": "assistant", "content": []any{map[string]string{"type": "output_text", "text": "A verified proactive update."}}}}
+			text := "A verified proactive update."
+			if mainCalls.Add(1) == 1 {
+				text = "Initial conversation acknowledged."
+			}
+			output = []any{map[string]any{"type": "message", "id": "reply", "role": "assistant", "content": []any{map[string]string{"type": "output_text", "text": text}}}}
 		}
 		data, _ := json.Marshal(map[string]any{"type": "response.completed", "response": map[string]any{"id": "response", "status": "completed", "output": output}})
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -106,7 +120,6 @@ func TestDockerProactiveQuietTimedNotifyAndRecovery(t *testing.T) {
 	if err := manager.Ensure(ctx); err != nil {
 		t.Fatal(err)
 	}
-	call("PUT", "/v1/settings/proactive", `{"enabled":true}`, 200)
 	var main struct {
 		MainSessionID string `json:"mainSessionId"`
 	}
@@ -131,12 +144,17 @@ func TestDockerProactiveQuietTimedNotifyAndRecovery(t *testing.T) {
 			}
 		}
 	}
+	transcriptPath := "/v1/sessions/" + main.MainSessionID + "/transcript"
+	call("POST", "/v1/sessions/"+main.MainSessionID+"/messages", `{"content":"Help me plan a trip."}`, 202)
+	wait(func() bool {
+		return bytes.Contains(call("GET", transcriptPath, "", 200), []byte("Initial conversation acknowledged."))
+	})
+	call("PUT", "/v1/settings/proactive", `{"enabled":true}`, 200)
 	wait(func() bool { return status().LastCompletedAt != 0 })
 	first := status()
 	if first.NextCheckAt <= first.LastCompletedAt || first.NextCheckReason == "" {
 		t.Fatalf("AI did not choose a future check: %+v", first)
 	}
-	transcriptPath := "/v1/sessions/" + main.MainSessionID + "/transcript"
 	if bytes.Contains(call("GET", transcriptPath, "", 200), []byte("A verified proactive update.")) {
 		t.Fatal("quiet result notified the main chat")
 	}
@@ -165,6 +183,34 @@ func TestDockerProactiveQuietTimedNotifyAndRecovery(t *testing.T) {
 	}
 	if results := proactive.CommittedResults(artifact.Events); len(results) != 2 {
 		t.Fatalf("background committed %d results", len(results))
+	}
+	var partial, unavailable bool
+	for _, event := range artifact.Events {
+		if event.Type != "user/message" {
+			continue
+		}
+		var message struct {
+			Source struct {
+				Kind     string
+				Sections []struct{ Name, Text string }
+			}
+		}
+		if json.Unmarshal(event.Data, &message) != nil || message.Source.Kind != "runtime-context" {
+			continue
+		}
+		for _, section := range message.Source.Sections {
+			if section.Name != "proactive:conversation-summaries" {
+				continue
+			}
+			if !strings.Contains(section.Text, `"sessionId":"`+main.MainSessionID+`"`) || strings.Contains(section.Text, `"title"`) {
+				t.Fatalf("summary source metadata: %s", section.Text)
+			}
+			partial = partial || strings.Contains(section.Text, `"partial":true`)
+			unavailable = unavailable || strings.Contains(section.Text, "Conversation summarization failed")
+		}
+	}
+	if summaryCalls.Load() != 2 || !partial || !unavailable {
+		t.Fatalf("partial/failed summaries did not reach running research: calls=%d partial=%t unavailable=%t", summaryCalls.Load(), partial, unavailable)
 	}
 	if err := manager.Stop(ctx); err != nil {
 		t.Fatal(err)

@@ -51,7 +51,10 @@ func serveWeb(w http.ResponseWriter, r *http.Request, files fs.FS) bool {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' data:; style-src 'self' 'unsafe-inline'; frame-src 'self'; img-src 'self' blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+	// srcdoc Space frames inherit this policy as well as their own scoped policy.
+	// Permit their local resources and execution here; frame isolation and the
+	// scoped SDK, rather than restrictions on in-memory buffers, contain apps.
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; style-src 'self' 'unsafe-inline'; frame-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(data))
 	return true
 }

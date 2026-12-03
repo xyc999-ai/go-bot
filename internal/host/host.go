@@ -342,7 +342,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}
 		return runtime, nil
 	}
-	background, err := newBackgroundService(root, native, models, history, atWorkspace, buildRuntime)
+	background, err := newBackgroundService(root, native, models, atWorkspace, buildRuntime)
 	if err != nil {
 		return fmt.Errorf("prepare proactive service: %w", err)
 	}
@@ -406,19 +406,6 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 
 	backgroundDone := make(chan error, 1)
 	go func() { backgroundDone <- background.service.Run(runCtx) }()
-	go func() {
-		for {
-			changed, closed := native.Schedule.Changes()
-			select {
-			case <-runCtx.Done():
-				return
-			case <-closed:
-				return
-			case <-changed:
-				background.version.Add(1)
-			}
-		}
-	}()
 	defer func() {
 		cancel()
 		if err := <-backgroundDone; err != nil {

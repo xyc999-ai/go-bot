@@ -140,7 +140,7 @@ func newBackgroundFixture(t *testing.T, root, main, endpoint string, prepareMain
 		}
 		return build(id, cwd, "")
 	}
-	b, err = newBackgroundService(root, native, models, history, store, build)
+	b, err = newBackgroundService(root, native, models, store, build)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,11 +324,18 @@ func TestBackgroundPresetCanSaveResearchWithoutPresentingOrNotifyingMain(t *test
 
 func TestBackgroundHostRunsQuietThenTimedNotificationWithStandardContext(t *testing.T) {
 	var backgroundCalls atomic.Int64
+	var summaryCalls atomic.Int64
 	var mu sync.Mutex
 	var requests [][]byte
 	allowNotify := make(chan struct{})
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(body), "Summarize the conversation ABOVE as historical evidence") {
+			summaryCalls.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"id":"summary","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"用户正在研究 AI 行业报告。"}]}]}`)
+			return
+		}
 		var req struct {
 			Tools []struct {
 				Name string `json:"name"`
@@ -441,7 +448,7 @@ func TestBackgroundHostRunsQuietThenTimedNotificationWithStandardContext(t *test
 	if _, err := findHostSession(f.ctx, root, state.SessionID); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("internal Session is publicly addressable: %v", err)
 	}
-	activity, err := f.history.RecentActivity(f.ctx, main, time.Now())
+	activity, err := f.history.Query(f.ctx, state.SessionID, sessionsearch.Query{})
 	if err != nil || len(activity.Sessions) != 1 {
 		t.Fatalf("activity: %+v %v", activity, err)
 	}
@@ -451,12 +458,14 @@ func TestBackgroundHostRunsQuietThenTimedNotificationWithStandardContext(t *test
 	if len(captured) != 2 {
 		t.Fatalf("background calls=%d", len(captured))
 	}
-	historicalTime := time.UnixMilli(activity.Sessions[0].Messages[0].Timestamp).UTC().Format("2006-01-02 15:04:05.000 MST")
+	if summaryCalls.Load() != 2 {
+		t.Fatalf("expected one fresh summary per trigger, got %d", summaryCalls.Load())
+	}
 	for _, raw := range captured {
-		if !strings.Contains(string(raw), "Time sampled while preparing turn") || !strings.Contains(string(raw), "我正在研究 AI 行业报告") {
+		if !strings.Contains(string(raw), "Time sampled while preparing turn") || !strings.Contains(string(raw), "用户正在研究 AI 行业报告") {
 			t.Fatalf("missing standard time or real activity context: %s", raw)
 		}
-		if !strings.Contains(string(raw), "historical times in UTC") || !strings.Contains(string(raw), historicalTime) {
+		if !strings.Contains(string(raw), "historical times in UTC") || !strings.Contains(string(raw), main) || !strings.Contains(string(raw), " UTC") {
 			t.Fatalf("historical dialogue lacks readable, labelled times: %s", raw)
 		}
 		for _, name := range []string{`"name":"ask_user_question"`, `"name":"create_goal"`, `"name":"schedule_create"`, `"name":"send_message"`} {
