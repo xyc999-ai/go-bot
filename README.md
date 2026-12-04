@@ -48,7 +48,7 @@ and opens in your browser without a separate download.
 ## New feature: Spaces, made for you
 
 **Your own Space, customized by you.** Describe what you need in everyday language,
-and turn an idea into a personal dashboard, planner, or interactive tool inside Go Bot.
+and turn an idea into a personal dashboard, planner, interactive tool, or 3D game inside Go Bot.
 Bring together the things that matter to you, in a way that fits your life.
 
 Start with a family hub for daily plans, shared tasks, spending, and trips—or create
@@ -56,9 +56,30 @@ something entirely your own. Open it from the conversation or sidebar, use it di
 and keep your updates saved. When your needs change, tell Go Bot what to adjust:
 the layout, the content, or the features. Your Space grows with you.
 
-https://github.com/user-attachments/assets/58b53c44-06d1-42b9-8b1e-a351f4d228ba
+<table align="center" width="100%">
+  <tr>
+    <td width="33%" valign="top" align="center">
+      <video src="https://github.com/user-attachments/assets/58b53c44-06d1-42b9-8b1e-a351f4d228ba" controls><a href="docs/showcase/mobile/spaces-family-life-en.mp4">Watch the demo</a></video>
+    </td>
+    <td width="33%" valign="top" align="center">
+      <video src="https://github.com/user-attachments/assets/baa8af6c-e670-4c51-a038-963b08a4dc10" controls></video>
+    </td>
+    <td width="33%" valign="top" align="center">
+      <video src="https://github.com/user-attachments/assets/b0c7d7ab-57b0-47ac-b360-00d97ff3822c" controls></video>
+    </td>
+  </tr>
+</table>
 
-[Watch the demo](docs/showcase/mobile/spaces-family-life-en.mp4) · From a conversation to a working Family Life Space.
+<table align="center" width="67%">
+  <tr>
+    <td width="50%" valign="top" align="center">
+      <video src="https://github.com/user-attachments/assets/7196dc7e-f3a1-43f9-82b7-be7e72e239c7" controls></video>
+    </td>
+    <td width="50%" valign="top" align="center">
+      <video src="https://github.com/user-attachments/assets/2dbcf05f-28f8-429f-8e3f-996504a593ea" controls></video>
+    </td>
+  </tr>
+</table>
 
 ## Demos
 
