@@ -62,7 +62,7 @@ func scanAsset(row interface{ Scan(...any) error }) (Asset, error) {
 	return a, e
 }
 func (s *Store) Asset(ctx context.Context, spaceID, id string) (Asset, error) {
-	return scanAsset(s.db.QueryRowContext(ctx, "SELECT "+assetColumns+" FROM assets WHERE space_id=? AND id=? AND EXISTS(SELECT 1 FROM spaces WHERE id=? AND archived=0)", spaceID, id, spaceID))
+	return scanAsset(s.db.QueryRowContext(ctx, "SELECT "+assetColumns+" FROM assets WHERE space_id=? AND id=?", spaceID, id))
 }
 
 type AssetPage struct {
@@ -75,12 +75,9 @@ type AssetPage struct {
 
 func (s *Store) Assets(ctx context.Context, id string, offset int) (AssetPage, error) {
 	p := AssetPage{Assets: []Asset{}, MaxFileBytes: MaxAssetBytes, MaxImageBytes: MaxImageBytes}
-	v, e := s.Get(ctx, id)
+	_, e := s.Get(ctx, id)
 	if e != nil {
 		return p, e
-	}
-	if v.Archived {
-		return p, ErrNotFound
 	}
 	if offset < 0 {
 		return p, ErrInvalid
@@ -121,12 +118,9 @@ func (s *Store) assetFile(spaceID, id, variant string) string {
 	return filepath.Join(s.assetRoot, spaceID, id, variant)
 }
 func (s *Store) ImportAsset(ctx context.Context, id, name string, r io.Reader) (Asset, error) {
-	v, e := s.Get(ctx, id)
+	_, e := s.Get(ctx, id)
 	if e != nil {
 		return Asset{}, e
-	}
-	if v.Archived {
-		return Asset{}, ErrConflict
 	}
 	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
 	if name == "." || len(name) > 255 || strings.ContainsRune(name, 0) {
@@ -181,12 +175,9 @@ func (s *Store) ImportAsset(ctx context.Context, id, name string, r io.Reader) (
 	// Space-owned paths so an upload cannot resurrect a deleted Space.
 	s.filesMu.RLock()
 	defer s.filesMu.RUnlock()
-	v, e = s.Get(ctx, id)
+	_, e = s.Get(ctx, id)
 	if e != nil {
 		return Asset{}, e
-	}
-	if v.Archived {
-		return Asset{}, ErrConflict
 	}
 	digest := hex.EncodeToString(h.Sum(nil))
 	existing, e := scanAsset(s.db.QueryRowContext(ctx, "SELECT "+assetColumns+" FROM assets WHERE space_id=? AND sha256=?", id, digest))

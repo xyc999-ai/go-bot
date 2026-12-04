@@ -94,28 +94,13 @@ func TestDataSavesAndMetadataDoNotRequireVersions(t *testing.T) {
 		t.Fatalf("%d writes accepted", winners.Load())
 	}
 	stale := v
-	v.Hidden = true
+	v.Pinned = false
 	v, e := s.Update(ctx, v)
 	if e != nil {
 		t.Fatal(e)
 	}
 	if _, e = s.Update(ctx, stale); e != nil {
 		t.Fatalf("direct metadata update: %v", e)
-	}
-	v.Archived = true
-	v, e = s.Update(ctx, v)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if _, e = s.ReadData(ctx, v.ID); !errors.Is(e, ErrNotFound) {
-		t.Fatal(e)
-	}
-	v.Archived = false
-	if _, e = s.Update(ctx, v); e != nil {
-		t.Fatal(e)
-	}
-	if _, e = s.ReadData(ctx, v.ID); e != nil {
-		t.Fatal(e)
 	}
 }
 func TestJSONDataLimitPreservesPreviousSave(t *testing.T) {

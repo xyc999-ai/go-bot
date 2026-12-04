@@ -46,7 +46,7 @@ func (t showSpaceTool) ExecutePresented(ctx context.Context, raw json.RawMessage
 	if err != nil {
 		return "", nil, err
 	}
-	if space.Archived || !space.Published {
+	if !space.Published {
 		return "", nil, fmt.Errorf("publish the Space before showing it")
 	}
 	meta, err := json.Marshal(map[string]any{"space": map[string]string{"id": space.ID}})

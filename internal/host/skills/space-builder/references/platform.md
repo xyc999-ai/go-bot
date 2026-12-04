@@ -16,12 +16,12 @@ The Host injects the Space runtime before application scripts. With a bundler, i
 
 `space` takes operation plus fields. Tool output uses the ordinary Harness output-retention limits, with no separate small Space cap.
 
-- list: list Spaces, including hidden/archived entries.
+- list: list all Spaces.
 - create: title, optional type. Returns independent projectPath; no conversation is bound. Types: dashboard, travel, shopping, reading, work, finance, health, game, other. Type affects the directory icon only.
 - inspect: id. Returns metadata, business data and applicationAvailable.
 - publish: id, sourcePath pointing to a complete output directory inside projectPath. Requires index.html. Copies all ordinary files, preserving relative paths; applications are limited to 512 MiB and 4096 files. Publication replaces the current app and leaves business data/uploads alone. No candidate, release history or rollback is created.
 - export_app: id, sourcePath naming a new directory inside projectPath. Copies the deployed output without overwriting existing files. This is built output, not original source recovery.
-- update: id and optional title/type/pinned/hidden/archived. Directly saves metadata.
+- update: id and optional title/type/pinned. Directly saves metadata.
 - read_data: id, optional dataPath. Returns {value,updatedAt}, or exports raw business JSON to a new file inside projectPath.
 - write_data: id and value (JSON object), or dataPath pointing to a JSON file inside projectPath. Replaces the whole object and returns a small save receipt.
 - import_asset: id, sourcePath. Explicitly saves a file inside projectPath as an independent runtime resource. Returns an asset ID; the Agent decides how it is used.

@@ -9,10 +9,7 @@ export type SpaceRow = {
   projectPath: string
   published: boolean
   pinned: boolean
-  hidden: boolean
-  archived: boolean
   updatedAt: string
-  visibleNow?: boolean
 }
 export const spacePath = (id: string) => '/v1/spaces/' + encodeURIComponent(id)
 const write = (method: string, body: unknown): RequestInit => {

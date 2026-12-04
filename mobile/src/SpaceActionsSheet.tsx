@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
-import { Archive, Eye, EyeOff, Pin, Trash2, type LucideIcon } from 'lucide-react-native'
+import { Pin, Trash2, type LucideIcon } from 'lucide-react-native'
 import { useSpaceCache } from '../../frontend/src/spaces/cacheContext'
 import { spacePath, type SpaceRow } from '../../frontend/src/spaces/bridge'
 import { Sheet, SheetScroll, Hint } from './ui'
@@ -44,8 +44,6 @@ export function SpaceActionsSheet({ space, onClose, onUpdated }: { space: SpaceR
       </View>
     </> : <View>
       {action(space.pinned ? 'Unpin' : 'Pin', Pin, () => void update({ pinned: !space.pinned }))}
-      {action(space.hidden ? 'Show' : 'Hide', space.hidden ? Eye : EyeOff, () => void update({ hidden: !space.hidden }))}
-      {action(space.archived ? 'Restore' : 'Archive', Archive, () => void update({ archived: !space.archived }))}
       <View style={{ height: 1, backgroundColor: '#e1e1e5', marginVertical: 6 }} />
       {action('Delete space', Trash2, () => setConfirming(true), true)}
     </View>}

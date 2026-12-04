@@ -35,7 +35,6 @@ export function Spaces({
     [rows, setRows] = useState<SpaceRow[]>([]),
     [localSelected, setSelected] = useState<SpaceRow>(),
     [error, setError] = useState(''),
-    [all, setAll] = useState(false),
     [version, setVersion] = useState(0)
   const selected = selectedId && !cache.isDeleted(selectedId) ? cache.get(selectedId).view?.space ?? rows.find(row => row.id === selectedId) : localSelected && !cache.isDeleted(localSelected.id) ? localSelected : undefined
   const [menu, setMenu] = useState<SpaceRow>()
@@ -105,9 +104,7 @@ export function Spaces({
             </View>
             <Hint error>{t(error)}</Hint>
           </View>
-          {selected.archived ? (
-            <Hint>{t('Restore this space to use it.')}</Hint>
-          ) : !selected.published ? (
+          {!selected.published ? (
             <Hint>{t('This space is waiting for its first publication.')}</Hint>
           ) : active ? (
             <CachedDocument id={selected.id} />
@@ -128,11 +125,10 @@ export function Spaces({
             <Text style={{ color: ink, fontSize: 22, fontWeight: '600' }}>{t('Spaces')}</Text>
             <Hint>{t('Ask Go Bot to build a space for you, then return here to use it.')}</Hint>
             <Button label={t('Reload')} onPress={() => setVersion((v) => v + 1)} />
-            <Button label={t(all ? 'Show active spaces' : 'Show hidden and archived')} onPress={() => setAll(!all)} />
             <Hint error>{t(error)}</Hint>
             {!rows.length && <Hint>{t('No spaces yet.')}</Hint>}
             {rows
-              .filter((r) => !cache.isDeleted(r.id) && (all || (!r.archived && !r.hidden && r.visibleNow !== false)))
+              .filter((r) => !cache.isDeleted(r.id))
               .map((row) => (
                 <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.title} onLongPress={() => setMenu(row)} onPress={() => { setSelected(row); void cache.refresh(row.id).catch(() => {}) }}>
                   <Panel>
@@ -140,7 +136,7 @@ export function Spaces({
                       {row.pinned ? '★ ' : ''}
                       {row.title}
                     </Text>
-                    <Hint>{t(row.archived ? 'Archived' : row.published ? 'Published' : 'Draft')}</Hint>
+                    <Hint>{t(row.published ? 'Published' : 'Draft')}</Hint>
                   </Panel>
                 </Pressable>
               ))}

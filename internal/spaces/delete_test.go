@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-func TestDeleteRemovesOnlyTargetIncludingArchivedDataAndFiles(t *testing.T) {
+func TestDeleteRemovesOnlyTargetIncludingDataAndFiles(t *testing.T) {
 	s, _ := testStore(t)
 	ctx := t.Context()
 	v, _ := s.Create(ctx, "Same title", "game")
@@ -30,13 +30,6 @@ func TestDeleteRemovesOnlyTargetIncludingArchivedDataAndFiles(t *testing.T) {
 		if _, err := s.WriteData(ctx, row.ID, Data{Value: json.RawMessage(`{"keep":true}`)}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.SetVisibility(ctx, row.ID, Visibility{Zone: "UTC", Weekdays: []int{0, 1, 2, 3, 4, 5, 6}, StartHour: 0, EndHour: 24}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	v.Archived = true
-	if _, err := s.Update(ctx, v); err != nil {
-		t.Fatal(err)
 	}
 	for range 2 {
 		w := httptest.NewRecorder()
@@ -45,7 +38,7 @@ func TestDeleteRemovesOnlyTargetIncludingArchivedDataAndFiles(t *testing.T) {
 			t.Fatal(w.Code, w.Body)
 		}
 	}
-	for _, table := range []string{"spaces", "assets", "data", "visibility"} {
+	for _, table := range []string{"spaces", "assets", "data"} {
 		col := "space_id"
 		if table == "spaces" {
 			col = "id"

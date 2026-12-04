@@ -19,6 +19,9 @@ func TestHTTPDataScopeAndValidation(t *testing.T) {
 	}{
 		{"GET", "/v1/spaces", "", 200}, {"GET", "/v1/spaces/../../etc/passwd/data", "", 307},
 		{"GET", "/v1/spaces/unknown/data", "", 404},
+		{"PUT", "/v1/spaces/" + v.ID, `{"title":"Trip","hidden":true}`, 400},
+		{"PUT", "/v1/spaces/" + v.ID, `{"title":"Trip","archived":true}`, 400},
+		{"PUT", "/v1/spaces/" + v.ID + "/visibility", `{}`, 404},
 		{"PUT", "/v1/spaces/" + v.ID + "/data", `{"value":{"saved":true}}`, 200},
 		{"PUT", "/v1/spaces/" + v.ID + "/data", `{"value":{"saved":false}}`, 200},
 		{"PUT", "/v1/spaces/" + v.ID + "/data", `{"value":[]}`, 400},

@@ -19,7 +19,7 @@ func (s *Store) State(ctx context.Context, id string) (State, error) {
 		return state, e
 	}
 	var d Data
-	e = s.db.QueryRowContext(ctx, "SELECT revision,updated_at FROM data WHERE space_id=? AND EXISTS(SELECT 1 FROM spaces WHERE id=? AND archived=0)", id, id).Scan(&d.Revision, &d.UpdatedAt)
+	e = s.db.QueryRowContext(ctx, "SELECT revision,updated_at FROM data WHERE space_id=?", id).Scan(&d.Revision, &d.UpdatedAt)
 	if errors.Is(e, sql.ErrNoRows) {
 		e = ErrNotFound
 	}

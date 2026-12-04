@@ -32,23 +32,20 @@ func newSpaceToolProvider(store *spaces.Store) assembly.NativePresetToolProvider
 }
 
 type spaceArgs struct {
-	DataPath   string             `json:"dataPath"`
-	Visibility *spaces.Visibility `json:"visibility"`
-	AssetID    string             `json:"assetId"`
-	Offset     int                `json:"offset"`
-	Operation  string             `json:"operation"`
-	ID         string             `json:"id"`
-	Title      string             `json:"title"`
-	Type       string             `json:"type"`
-	SourcePath string             `json:"sourcePath"`
-	Value      json.RawMessage    `json:"value"`
-	Pinned     *bool              `json:"pinned"`
-	Hidden     *bool              `json:"hidden"`
-	Archived   *bool              `json:"archived"`
+	DataPath   string          `json:"dataPath"`
+	AssetID    string          `json:"assetId"`
+	Offset     int             `json:"offset"`
+	Operation  string          `json:"operation"`
+	ID         string          `json:"id"`
+	Title      string          `json:"title"`
+	Type       string          `json:"type"`
+	SourcePath string          `json:"sourcePath"`
+	Value      json.RawMessage `json:"value"`
+	Pinned     *bool           `json:"pinned"`
 }
 
 func (t spaceTool) Spec() agent.ToolSpec {
-	return agent.ToolSpec{Name: "space", Description: "Create, inspect, publish and maintain personal web applications. Build and check projects with ordinary development tools. Publish copies a complete built directory inside the independent Space project (projectPath), containing index.html; it does not build code. Load space-builder for SDK and environment details. Business data is one JSON object: read_data and write_data replace the whole value, with optional dataPath for workspace JSON files.", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["operation"],"properties":{"operation":{"type":"string","enum":["list","create","inspect","publish","update","read_data","write_data","set_visibility","import_asset","export_asset","assets","export_app"]},"id":{"type":"string"},"visibility":{"type":"object"},"title":{"type":"string"},"type":{"type":"string","enum":["dashboard","travel","shopping","reading","work","finance","health","game","other"]},"assetId":{"type":"string"},"offset":{"type":"integer","minimum":0},"sourcePath":{"type":"string"},"dataPath":{"type":"string"},"value":{"type":"object"},"pinned":{"type":"boolean"},"hidden":{"type":"boolean"},"archived":{"type":"boolean"}}}`)}
+	return agent.ToolSpec{Name: "space", Description: "Create, inspect, publish and maintain personal web applications. Build and check projects with ordinary development tools. Publish copies a complete built directory inside the independent Space project (projectPath), containing index.html; it does not build code. Load space-builder for SDK and environment details. Business data is one JSON object: read_data and write_data replace the whole value, with optional dataPath for workspace JSON files.", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["operation"],"properties":{"operation":{"type":"string","enum":["list","create","inspect","publish","update","read_data","write_data","import_asset","export_asset","assets","export_app"]},"id":{"type":"string"},"title":{"type":"string"},"type":{"type":"string","enum":["dashboard","travel","shopping","reading","work","finance","health","game","other"]},"assetId":{"type":"string"},"offset":{"type":"integer","minimum":0},"sourcePath":{"type":"string"},"dataPath":{"type":"string"},"value":{"type":"object"},"pinned":{"type":"boolean"}}}`)}
 }
 func (t spaceTool) Validate(raw json.RawMessage) error {
 	var a spaceArgs
@@ -65,7 +62,7 @@ func (t spaceTool) Validate(raw json.RawMessage) error {
 			return spaces.ErrInvalid
 		}
 		return nil
-	case "import_asset", "export_asset", "export_app", "assets", "inspect", "read_data", "write_data", "publish", "update", "set_visibility":
+	case "import_asset", "export_asset", "export_app", "assets", "inspect", "read_data", "write_data", "publish", "update":
 		if uuid.Validate(a.ID) != nil {
 			return spaces.ErrInvalid
 		}
@@ -126,12 +123,6 @@ func (t spaceTool) Execute(ctx context.Context, raw json.RawMessage) (string, er
 		v = map[string]any{"sourcePath": a.SourcePath}
 	case "assets":
 		v, err = t.store.Assets(ctx, a.ID, a.Offset)
-	case "set_visibility":
-		if a.Visibility == nil {
-			return "", spaces.ErrInvalid
-		}
-		v, err = t.store.SetVisibility(ctx, a.ID, *a.Visibility)
-
 	case "read_data":
 		var data spaces.Data
 		data, err = t.store.ReadData(ctx, a.ID)
@@ -165,12 +156,6 @@ func (t spaceTool) Execute(ctx context.Context, raw json.RawMessage) (string, er
 			}
 			if a.Pinned != nil {
 				m.Pinned = *a.Pinned
-			}
-			if a.Hidden != nil {
-				m.Hidden = *a.Hidden
-			}
-			if a.Archived != nil {
-				m.Archived = *a.Archived
 			}
 			v, err = t.store.Update(ctx, m)
 		}
