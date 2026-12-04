@@ -128,7 +128,7 @@ func TestPluginSuccessfulRecordsAndSingleBackgroundRecovery(t *testing.T) {
 				f.call(t, "PUT", path, `{"enabled":true}`, 200)
 			}
 			next := f.release(t, "2.0.0")
-			f.manager.entries = append(f.manager.entries, next)
+			f.manager.entries = []catalog.Entry{next}
 			_ = os.Remove(f.dependency)
 			_ = os.Remove(f.started)
 			_ = os.WriteFile(f.block, nil, 0600)

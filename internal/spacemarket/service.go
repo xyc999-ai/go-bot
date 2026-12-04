@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"go-bot/internal/accountsettings"
+	"go-bot/internal/assets"
 	"go-bot/internal/spaces"
 )
 
@@ -30,6 +31,7 @@ type View struct {
 }
 type Service struct {
 	Remote     *Remote
+	assets     *assets.Cache
 	store      *spaces.Store
 	account    *accountsettings.Store
 	ctx        context.Context
@@ -45,7 +47,7 @@ func New(ctx context.Context, store *spaces.Store, account *accountsettings.Stor
 		address = DefaultURL
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	return &Service{Remote: NewRemote(address), store: store, account: account, ctx: ctx, cancel: cancel, operations: map[string]Operation{}}
+	return &Service{Remote: NewRemote(address), assets: assets.New("spaces"), store: store, account: account, ctx: ctx, cancel: cancel, operations: map[string]Operation{}}
 }
 func (s *Service) Close() { s.mu.Lock(); s.closed = true; s.cancel(); s.mu.Unlock(); s.wg.Wait() }
 func (s *Service) Run() {

@@ -384,8 +384,9 @@ requires network access. Manage them later through the plugin market.
 ## Plugins
 
 Plugins live in the separate [go-bot-plugins repository](https://github.com/xyc999-ai/go-bot-plugins).
-It contains the plugin packages, display resources, upstream Skills and versioned
-market catalog. Plugin releases are independent of Controller and Host images.
+It contains plugin packages, display resources, upstream Skills and a complete
+market catalog in each batch Release. Hosts read the latest catalog and cache
+bundled display resources in disposable container storage. Plugin releases are independent of Controller and Host images.
 Browse integrations such as agent-browser, OfficeCLI, Google Workspace, X and
 Gemini API CLI, then install and enable them from **Plugin market** in Go Bot.
 

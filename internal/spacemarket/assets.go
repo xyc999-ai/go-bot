@@ -15,10 +15,22 @@ func (s *Service) serveAsset(w http.ResponseWriter, r *http.Request) {
 		jsonReply(w, 503, map[string]string{"error": "space_catalog_unavailable"})
 		return
 	}
+	addresses := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		addresses = append(addresses, entry.AssetsURL)
+	}
+	s.assets.Retain(addresses)
 	for _, e := range entries {
 		name := r.PathValue("name")
 		if e.ID != r.PathValue("id") || !slices.Contains(e.Screenshots, name) {
 			continue
+		}
+		if e.AssetsURL != "" {
+			w.Header().Set("Cache-Control", "no-cache")
+			if err := s.assets.Serve(w, r, s.Remote.Client, e.AssetsURL, e.ID+"/"+name); err != nil {
+				jsonReply(w, 502, map[string]string{"error": "space_asset_unavailable"})
+			}
+			return
 		}
 		req, err := http.NewRequestWithContext(r.Context(), r.Method, e.AssetBase+url.PathEscape(name), nil)
 		if err != nil {

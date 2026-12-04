@@ -1,16 +1,17 @@
 package host
 
 import (
+	"archive/zip"
 	"bytes"
 	"image"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
 	"go-bot/extensions/catalog"
+	"go-bot/internal/assets"
 	"go-bot/plugin"
 )
 
@@ -20,19 +21,28 @@ func assetFixture(t *testing.T) http.Handler {
 	_ = png.Encode(&icon, image.NewRGBA(image.Rect(0, 0, 2, 2)))
 	video := make([]byte, 128)
 	copy(video[4:8], "ftyp")
+	var archive bytes.Buffer
+	z := zip.NewWriter(&archive)
+	for name, data := range map[string][]byte{"icon.png": icon.Bytes(), "setup.en.mp4": video} {
+		f, _ := z.Create("agent-browser/" + name)
+		_, _ = f.Write(data)
+	}
+	_ = z.Close()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		data := icon.Bytes()
-		if strings.HasSuffix(r.URL.Path, ".mp4") {
-			data = video
+		if r.URL.Path != "/assets.zip" {
+			t.Error("unexpected versioned/per-file upstream request", r.URL)
+			http.NotFound(w, r)
+			return
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
-		http.ServeContent(w, r, r.URL.Path, time.Time{}, bytes.NewReader(data))
+		http.ServeContent(w, r, r.URL.Path, time.Time{}, bytes.NewReader(archive.Bytes()))
 	}))
 	t.Cleanup(server.Close)
 	entry := testPluginCatalog()[0]
-	entry.AssetBase = server.URL + "/"
+	entry.AssetBase = ""
+	entry.AssetsURL = server.URL + "/assets.zip"
 	entry.Tutorials = []plugin.Tutorial{{Language: "en", Title: "Setup", Video: "/assets/plugins/agent-browser/setup.en.mp4"}}
-	m := &hostPluginSettings{entries: []catalog.Entry{entry}, market: catalog.NewRemote(server.URL)}
+	m := &hostPluginSettings{entries: []catalog.Entry{entry}, market: catalog.NewRemote(server.URL), assets: &assets.Cache{Root: t.TempDir()}}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !m.servePluginAsset(w, r) {
 			http.NotFound(w, r)
@@ -55,12 +65,18 @@ func TestPluginManifestIconsAreServedWithoutAHost(t *testing.T) {
 			t.Fatal("HEAD returned a body")
 		}
 	}
-	for _, path := range []string{"/assets/plugins/missing/icon.png", "/assets/plugins/agent-browser/../package.json", "/assets/plugins/agent-browser/private.json", "/assets/plugins/agent-browser/icon.png?v=9.0.0"} {
+	for _, path := range []string{"/assets/plugins/missing/icon.png", "/assets/plugins/agent-browser/../package.json", "/assets/plugins/agent-browser/private.json"} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest("GET", path, nil))
 		if response.Code != 404 {
 			t.Fatal(path, response.Code)
 		}
+	}
+	// Stale clients cannot select old display resources using an installed version.
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest("GET", "/assets/plugins/agent-browser/icon.png?v=9.0.0", nil))
+	if response.Code != 200 {
+		t.Fatal("display resources must always use the latest market entry", response.Code)
 	}
 }
 func TestPluginTutorialVideoSupportsNativePlayerRequests(t *testing.T) {

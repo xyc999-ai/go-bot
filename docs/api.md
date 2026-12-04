@@ -186,7 +186,7 @@ configuration or background retry is used.
 
 | Method/path | Purpose |
 | --- | --- |
-| GET /assets/plugins/{pluginId}/{file}?userId={account} | Route to the running Host and proxy a declared versioned icon/tutorial asset; supports HEAD and video Range |
+| GET /assets/plugins/{pluginId}/{file}?userId={account} | Route to the running Host and serve a declared latest icon/tutorial from the Host temporary assets cache; supports HEAD and video Range |
 | GET /v1/settings/plugins | Host-cached reviewed catalog, user package selections, actual Host state |
 | POST /v1/settings/plugins/packages | Install `{pluginId}`, including declared CLI dependencies; disabled initially |
 | PUT /v1/settings/plugins/packages/{name} | Set `{enabled}` for one installed plugin |
@@ -204,8 +204,10 @@ retains the last valid snapshot; before the first successful fetch, the market
 returns `plugin_catalog_unavailable`. The market and its resources require a
 running Host. New releases appear after a scheduled fetch and client reload.
 Reviewed sources may be exact npm versions, pinned Git commits or versioned HTTPS archives. Clients cannot submit source URLs, directories or arbitrary
-business config. Catalog maintainers must retain selected versions for supported
-releases; users explicitly update to a new version.
+business config. The directory comes from the latest Release and contains current
+market entries. Healthy installed packages remain unchanged until explicit update;
+missing or broken installations recover the latest reviewed package. Display
+resources always follow the latest catalog, with no version query.
 
 Installation checks metadata without executing business setup, saves user intent,
 installs the wrapper and dependencies through pnpm, including native lifecycle

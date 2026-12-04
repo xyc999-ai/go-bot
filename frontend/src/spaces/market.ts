@@ -3,7 +3,7 @@ export type MarketText = Record<string, string>
 export type MarketEntry = {
   id: string; name: MarketText; summary: MarketText; description: MarketText; icon?: string
   maintainer: string; license: string; sourceUrl: string; packageId: string; packageUrl: string
-  size: number; assetBase: string; screenshots: string[]
+  size: number; assetsUrl?: string; assetBase?: string; screenshots: string[]
 }
 export type SpaceInstallation = { spaceId: string; catalogUrl: string; packageId: string; packageUrl: string; installedAt: string }
 export type MarketOperation = { state: 'downloading' | 'installing' | 'failed'; received: number; total: number; error?: string }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"go-bot/extensions/catalog"
 	"go-bot/internal/accountsettings"
+	"go-bot/internal/assets"
 	"go-bot/internal/plugins"
 	"go-bot/plugin"
 	"io"
@@ -20,11 +21,13 @@ import (
 const settingsSavedHostApplyFailed = "settings_saved_host_apply_failed"
 
 type hostPluginSettings struct {
-	store   *accountsettings.Store
-	runtime *plugins.Manager
-	market  *catalog.Remote
-	mu      sync.Mutex
-	entries []catalog.Entry
+	store      *accountsettings.Store
+	runtime    *plugins.Manager
+	market     *catalog.Remote
+	mu         sync.Mutex
+	entries    []catalog.Entry
+	assets     *assets.Cache
+	assetsOnce sync.Once
 }
 
 func (m *hostPluginSettings) marketEntries(ctx context.Context) ([]catalog.Entry, error) {
@@ -54,28 +57,34 @@ func (m *hostPluginSettings) resolvePlugins(ctx context.Context, settings plugin
 		actual[info.Name] = info
 	}
 	entries, marketErr := m.marketEntries(ctx)
+	latest := catalog.Latest(entries)
 	for name, selection := range settings.Packages {
 		var release *catalog.Entry
-		for i := range entries {
-			entry := &entries[i]
-			if entry.ID == selection.CatalogID && entry.Package == name && entry.Version == selection.Version {
-				release = entry
+		for i := range latest {
+			if latest[i].ID == selection.CatalogID && latest[i].Package == name {
+				release = &latest[i]
 				break
 			}
 		}
-		if release == nil {
-			info := actual[name]
-			if !info.Present || info.Version != selection.Version || info.Source.Type == "installed" {
-				if marketErr != nil {
-					return resolved, marketErr
-				}
-				return resolved, errors.New("selected_plugin_release_unavailable")
+		info := actual[name]
+		if info.Present {
+			// Healthy installed code keeps running when the market changes. Its
+			// local package manifest already owns the source; no old catalog lookup.
+			wanted := plugin.RuntimePackage{Version: info.Version, CatalogID: selection.CatalogID, Source: info.Source}
+			if release != nil {
+				wanted.Builds = release.Builds
 			}
-			release = &catalog.Entry{CatalogEntry: plugin.CatalogEntry{ID: selection.CatalogID, Package: name, Version: selection.Version}, Source: info.Source}
+			resolved.Packages[name] = wanted
+		} else if release != nil {
+			resolved.Packages[name] = plugin.RuntimePackage{Version: release.Version, CatalogID: release.ID, Source: release.Source, Builds: release.Builds}
+		} else if marketErr != nil {
+			return resolved, marketErr
+		} else {
+			return resolved, errors.New("selected_plugin_release_unavailable")
 		}
-		resolved.Packages[name] = plugin.RuntimePackage{Version: selection.Version, CatalogID: release.ID, Source: release.Source, Builds: release.Builds}
-		resolved.Instances = append(resolved.Instances, plugin.InstanceConfig{ID: release.ID, Package: name, Enabled: selection.Enabled})
+		resolved.Instances = append(resolved.Instances, plugin.InstanceConfig{ID: selection.CatalogID, Package: name, Enabled: selection.Enabled})
 	}
+
 	sort.Slice(resolved.Instances, func(i, j int) bool { return resolved.Instances[i].ID < resolved.Instances[j].ID })
 	return resolved, nil
 }
@@ -111,12 +120,12 @@ func (m *hostPluginSettings) pluginView(ctx context.Context, settings plugin.Set
 	entries := make([]plugin.CatalogEntry, 0, len(releases))
 	for _, entry := range catalog.Latest(releases) {
 		display := entry.CatalogEntry
-		display.Icon = pluginAssetURL(display.Icon, entry.Version, m.store.Snapshot().Profile.UserID)
+		display.Icon = pluginAssetURL(display.Icon, m.store.Snapshot().Profile.UserID)
 		display.Tutorials = append([]plugin.Tutorial{}, entry.Tutorials...)
 		for i := range display.Tutorials {
-			display.Tutorials[i].Video = pluginAssetURL(display.Tutorials[i].Video, entry.Version, m.store.Snapshot().Profile.UserID)
+			display.Tutorials[i].Video = pluginAssetURL(display.Tutorials[i].Video, m.store.Snapshot().Profile.UserID)
 			if display.Tutorials[i].Poster != "" {
-				display.Tutorials[i].Poster = pluginAssetURL(display.Tutorials[i].Poster, entry.Version, m.store.Snapshot().Profile.UserID)
+				display.Tutorials[i].Poster = pluginAssetURL(display.Tutorials[i].Poster, m.store.Snapshot().Profile.UserID)
 			}
 		}
 		entries = append(entries, display)
@@ -272,6 +281,10 @@ func (m *hostPluginSettings) restartPluginsHTTP(w http.ResponseWriter, r *http.R
 		http.NotFound(w, r)
 		return
 	}
+	if err := m.restore(r.Context()); err != nil {
+		m.pluginReply(w, r, err)
+		return
+	}
 	lock := &m.mu
 	lock.Lock()
 	defer lock.Unlock()
@@ -290,9 +303,9 @@ func (m *hostPluginSettings) restartPluginsHTTP(w http.ResponseWriter, r *http.R
 	settingsJSON(w, http.StatusOK, m.pluginView(r.Context(), m.store.Snapshot().Plugins))
 }
 
-func pluginAssetURL(path, version, user string) string {
+func pluginAssetURL(path, user string) string {
 	if path == "" {
 		return ""
 	}
-	return path + "?v=" + url.QueryEscape(version) + "&userId=" + url.QueryEscape(user)
+	return path + "?userId=" + url.QueryEscape(user)
 }
