@@ -53,10 +53,10 @@ Go Bot 会记住与你交流的背景，持续关注你关心的事，并主动�
       <video src="https://github.com/user-attachments/assets/58b53c44-06d1-42b9-8b1e-a351f4d228ba" controls><a href="docs/showcase/mobile/spaces-family-life-en.mp4">观看演示视频</a></video>
     </td>
     <td width="33%" valign="top" align="center">
-      <!-- SPACE_DEMO:travel-journal — replace with a <video> using the uploaded GitHub attachment URL for spaces-travel-journal.mp4. -->
+      <video src="https://github.com/user-attachments/assets/baa8af6c-e670-4c51-a038-963b08a4dc10" controls></video>
     </td>
     <td width="33%" valign="top" align="center">
-      <!-- SPACE_DEMO:skate-park — replace with a <video> using the uploaded GitHub attachment URL for spaces-skate-park.mp4. -->
+      <video src="https://github.com/user-attachments/assets/b0c7d7ab-57b0-47ac-b360-00d97ff3822c" controls></video>
     </td>
   </tr>
 </table>
@@ -64,10 +64,10 @@ Go Bot 会记住与你交流的背景，持续关注你关心的事，并主动�
 <table align="center" width="67%">
   <tr>
     <td width="50%" valign="top" align="center">
-      <!-- SPACE_DEMO:cloud-isles — replace with a <video> using the uploaded GitHub attachment URL for spaces-cloud-isles.mp4. -->
+      <video src="https://github.com/user-attachments/assets/7196dc7e-f3a1-43f9-82b7-be7e72e239c7" controls></video>
     </td>
     <td width="50%" valign="top" align="center">
-      <!-- SPACE_DEMO:portal — replace with a <video> using the uploaded GitHub attachment URL for spaces-portal.mp4. -->
+      <video src="https://github.com/user-attachments/assets/2dbcf05f-28f8-429f-8e3f-996504a593ea" controls></video>
     </td>
   </tr>
 </table>
