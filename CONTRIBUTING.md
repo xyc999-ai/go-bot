@@ -45,9 +45,9 @@ The main repository keeps the shared [Host SDK](extensions/sdk/README.md),
    tests and describe any manual checks of installation, activation and authorization.
 6. Submit the PR to the plugin repository. Maintainers publish through its
    **Publish plugins** workflow: prepare upstream Skills, pack and upload release
-   assets, then update the catalog. Ordinary commits do not publish plugins.
-   Preserve published releases and historical catalog entries; release a new
-   version instead of replacing an existing package or asset.
+   assets and a complete catalog in one batch Release. Ordinary commits do not publish plugins.
+   Preserve published Release attachments; release a new plugin version instead
+   of replacing an existing package. The current market lists the latest entries.
 
 ## Branches and commits
 

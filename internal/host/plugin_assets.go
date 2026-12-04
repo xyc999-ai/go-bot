@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go-bot/extensions/catalog"
+	"go-bot/internal/assets"
 )
 
 // Resources are available before installation. Clients can select only an
@@ -33,11 +34,20 @@ func (m *hostPluginSettings) servePluginAsset(w http.ResponseWriter, r *http.Req
 		settingsError(w, 503, "plugin_catalog_unavailable")
 		return true
 	}
-	if r.URL.Query().Get("v") == "" {
-		entries = catalog.Latest(entries)
-	}
+	entries = catalog.Latest(entries)
+	m.assetsOnce.Do(func() {
+		if m.assets == nil {
+			m.assets = assets.New("plugins")
+		}
+	})
+	cache := m.assets
+	addresses := make([]string, 0, len(entries))
 	for _, entry := range entries {
-		if entry.ID != id || r.URL.Query().Get("v") != "" && entry.Version != r.URL.Query().Get("v") {
+		addresses = append(addresses, entry.AssetsURL)
+	}
+	cache.Retain(addresses)
+	for _, entry := range entries {
+		if entry.ID != id {
 			continue
 		}
 		allowed := r.URL.Path == entry.Icon
@@ -50,6 +60,17 @@ func (m *hostPluginSettings) servePluginAsset(w http.ResponseWriter, r *http.Req
 		name := strings.TrimPrefix(r.URL.Path, catalog.AssetPrefix+id+"/")
 		if strings.ContainsAny(name, "/\\?#") || name == "" || name == "." || name == ".." {
 			continue
+		}
+		if entry.AssetsURL != "" {
+			client := http.DefaultClient
+			if m.market != nil && m.market.Client != nil {
+				client = m.market.Client
+			}
+			w.Header().Set("Cache-Control", "no-cache")
+			if err := cache.Serve(w, r, client, entry.AssetsURL, id+"/"+name); err != nil {
+				settingsError(w, 502, "plugin_asset_unavailable")
+			}
+			return true
 		}
 		request, e := http.NewRequestWithContext(r.Context(), r.Method, entry.AssetBase+url.PathEscape(name), nil)
 		if e != nil {
@@ -86,11 +107,7 @@ func (m *hostPluginSettings) servePluginAsset(w http.ResponseWriter, r *http.Req
 			w.Header().Set("Content-Type", contentType)
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		if r.URL.Query().Get("v") != "" {
-			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		} else {
-			w.Header().Set("Cache-Control", "no-cache")
-		}
+		w.Header().Set("Cache-Control", "no-cache")
 		w.WriteHeader(response.StatusCode)
 		if r.Method == http.MethodGet {
 			_, _ = io.Copy(w, io.LimitReader(response.Body, 100<<20))

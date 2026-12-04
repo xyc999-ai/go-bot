@@ -46,7 +46,8 @@ type Entry struct {
 	PackageID   string   `json:"packageId"`
 	PackageURL  string   `json:"packageUrl"`
 	Size        int64    `json:"size"`
-	AssetBase   string   `json:"assetBase"`
+	AssetsURL   string   `json:"assetsUrl,omitempty"`
+	AssetBase   string   `json:"assetBase,omitempty"` // Historical release directories.
 	Screenshots []string `json:"screenshots"`
 }
 
@@ -63,7 +64,8 @@ func parse(data []byte) ([]Entry, error) {
 	}
 	seen := map[string]bool{}
 	for _, e := range entries {
-		if !identifier.MatchString(e.ID) || len(e.ID) > 80 || seen[e.ID] || strings.TrimSpace(e.Name["en"]) == "" || len(e.Name["en"]) > 200 || e.Summary["en"] == "" || e.PackageID == "" || e.Size <= 0 || e.Size > maxPackageBytes || !validURL(e.PackageURL) || !validURL(e.SourceURL) || !validURL(e.AssetBase) || !strings.HasSuffix(e.AssetBase, "/") {
+		assetsValid := e.AssetsURL != "" && validURL(e.AssetsURL) || e.AssetsURL == "" && validURL(e.AssetBase) && strings.HasSuffix(e.AssetBase, "/")
+		if !identifier.MatchString(e.ID) || len(e.ID) > 80 || seen[e.ID] || strings.TrimSpace(e.Name["en"]) == "" || len(e.Name["en"]) > 200 || e.Summary["en"] == "" || e.PackageID == "" || e.Size <= 0 || e.Size > maxPackageBytes || !validURL(e.PackageURL) || !validURL(e.SourceURL) || !assetsValid {
 			return nil, fmt.Errorf("invalid Space catalog entry %q", e.ID)
 		}
 		for _, name := range e.Name {

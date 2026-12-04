@@ -74,12 +74,12 @@ func TestHostScheduledCatalogPreservesSelectedReleases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(resolved.Packages) != 2 || resolved.Packages["@go-bot/plugin-agent-browser"].Source.Spec != "@go-bot/plugin-agent-browser@0.1.0" {
-		t.Fatal("refresh changed the installed selection or its exact download source", resolved)
+	if len(resolved.Packages) != 2 || resolved.Packages["@go-bot/plugin-agent-browser"].Source.Spec != "@go-bot/plugin-agent-browser@0.2.0" {
+		t.Fatal("missing packages must resolve the latest release for recovery", resolved)
 	}
 	for _, entry := range view.Catalog {
-		if entry.Icon != pluginAssetURL(catalog.AssetPrefix+entry.ID+"/icon.png", entry.Version, account.Snapshot().Profile.UserID) {
-			t.Fatal("display assets did not retain their release version", entry)
+		if entry.Icon != pluginAssetURL(catalog.AssetPrefix+entry.ID+"/icon.png", account.Snapshot().Profile.UserID) {
+			t.Fatal("display assets must not contain a version parameter", entry)
 		}
 	}
 }

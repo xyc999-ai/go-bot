@@ -1,29 +1,54 @@
 # Reviewed remote plugin market
 
-Each account Host reads the public [plugin repository](https://github.com/xyc999-ai/go-bot-plugins)'s `catalog.json`. Business packages, original Skills, icons and tutorial videos are released there, independently from Host/Controller images. Clients choose a reviewed plugin ID; they cannot submit arbitrary package addresses.
+Each account Host reads the latest publication's
+[`catalog.json`](https://github.com/xyc999-ai/go-bot-plugins/releases/latest/download/catalog.json).
+Controller only routes account requests to that Host. It never fetches or caches
+market data. Business packages remain independent of Host/Controller images.
 
-Each package owns its `plugin.json` display metadata. The release workflow prepares original upstream Skills, runs `npm pack`, publishes complete versioned GitHub Release assets, and only then appends the generated metadata to the catalog. Keep historical entries: an installed selection resolves its exact package and version, while the market shows the newest reviewed version as an explicit update.
+The Host fetches the catalog on startup and revalidates every five minutes with
+ETag. The snapshot stays in memory. Client reads, refreshes, installation requests
+and image requests never force a catalog download. Failed refreshes retain the
+last valid snapshot; an initial failure reports `plugin_catalog_unavailable`.
 
-Each Host owns the complete plugin market and management flow: directory validation, presentation metadata, installed/enabled state, installation progress, package download, dependency installation, restoration and authorization. Controller only routes requests to the account's Host; it never fetches, caches, combines or synchronizes the public directory.
+## Complete publications
 
-On startup the Host fetches `catalog.json` immediately, then revalidates it every five minutes with ETag, independently of client traffic. The directory exists only in that Host's memory. Each account Host fetches separately; there is no shared Controller cache, Redis copy or account settings copy. A slow background fetch never blocks reads of the previous valid snapshot. Failed fetches retain that snapshot; a first fetch failure is reported as `plugin_catalog_unavailable`, not an empty market, and the timer retries on its next tick.
+One maintainer publication creates one Release containing all plugin tarballs,
+`assets.zip`, and a complete current `catalog.json`. Selecting one plugin rebuilds
+that plugin and copies other packages/resources from the previous publication;
+`all` prepares every plugin. A first complete publication must include all plugins.
+The Release stays a draft until every attachment has uploaded, then becomes
+public and latest. Failed drafts can be resumed without overwriting attachments.
 
-The refresh button reloads the Host's cached directory and current account/runtime state. Neither refresh requests (including legacy `?refresh=true`), ordinary reads, icons, install/update requests nor account opening force an extra directory fetch. "Latest" means the newest reviewed release in the Host's current snapshot; a newly published release becomes visible after a successful scheduled fetch and a subsequent client reload.
+Each plugin owns its display metadata in `plugin.json`. Already published package
+versions are copied byte-for-byte rather than repacked using changed upstream
+Skills. Code or functional metadata changes require a new plugin version. Older
+Releases remain immutable but the current market directory needs only one entry
+per plugin; it is not a historical-version lookup service.
 
-Startup restoration waits for the first valid directory. A catalog outage does not prevent ordinary chat from starting. Directory updates do not trigger plugin upgrades, prerequisite checks, reinstallation or authorization. Existing lifecycle rules still govern explicit operations and the one startup recovery attempt.
+## Display resources and installation
 
-The deployment-only `controller --plugin-catalog URL` flag passes the upstream address to Hosts through `GO_BOT_PLUGIN_CATALOG_URL`; the Controller does not read that address. Recreate an existing Host to change its configured URL. Controller and Host should be upgraded together when changing resource routing from a Controller-owned directory to account Hosts.
+`assets.zip` groups icons and tutorial videos/posters under `<plugin-id>/<file>`.
+Catalog entries reference the immutable Release archive through `assetsUrl`.
+On the first declared resource request the Host downloads and safely extracts that
+archive under `/tmp/go-bot/assets/plugins/<archive-url-hash>/`. Concurrent requests
+share one download. The ZIP is discarded after extraction; obsolete bundles are
+removed when the current market is read for assets. This is disposable container
+cache, not account data, SQLite, Redis or a workspace. Cache loss simply causes a
+new download. Failed extraction leaves no partial cache and may be retried.
 
-Clients retain their last rendered view in component memory, without an independent directory TTL or disk copy. Opening the mobile market, returning the app to the foreground and plugin-state events reload the Host view. A running Host is required to browse the market and load its resources.
+Clients load `/assets/plugins/{id}/{file}?userId={account}`. Icons and tutorials
+always use the latest market metadata, independently of the installed version;
+there is no version query. The local files support HEAD, Range and conditional
+requests. Controller forwards these unchanged. The account query routes requests;
+it is not a Host token. A running Host is required, even before installation.
 
-## Historical releases
+Installed versions are used to report available updates. Healthy installed code
+keeps running when the directory changes. Startup checks the actual installation;
+missing or broken packages are restored from the latest reviewed package while
+retaining enablement on success. An old version never selects old display data or
+an old download. Existing pre-batch directories can still be read during rollout.
 
-`catalog.json` is a release index, not just a list of current plugin IDs. Multiple entries for one `pluginId` are expected when their versions differ. Every `(pluginId, version)` must be unique, and published entries are immutable. The market uses semantic version ordering to display one newest release per plugin; installed selections still resolve their exact historical version.
-
-Old tarballs and separately published icons/tutorials remain GitHub Release assets at each version's `source.spec` and `assetBase`. The catalog stores only references to those files. Removing historical entries can break old-version resource URLs or restoration, so publication appends new versions rather than replacing old records.
-
-Icons and tutorials are served through `/assets/plugins/{id}/{file}?v={version}&userId={account}`, with HEAD, Range and cache headers. Controller validates account routing and forwards these requests, including byte ranges and conditional headers, to the authenticated Host. The Host permits only assets declared in the selected release, and fetches their bytes from the published release. The account query is a routing identifier, not a Host token. An explicit conflicting account header is rejected. Resources are available before plugin installation, while the Host is running.
-
-Reviewed exact npm versions, pinned Git sources and HTTPS tarballs remain supported. The public repository uses versioned tarballs, so users do not need GitHub npm registry credentials. Local HTTP tarballs are accepted only on loopback or `host.docker.internal` for development tests. The catalog's private `builds` policy approves native pnpm lifecycle scripts; the browser never grants these permissions.
-
-业务包在独立仓库维护和发布，主镜像只保留 Go 核心、Cordis 和 SDK。新增插件或版本后刷新市场即可发现，不需要重构主镜像。用户仍通过现有市场安装、启停、更新和授权；默认安装的 agent-browser、OfficeCLI 也遵循同一网络安装流程。
+Clients choose a reviewed plugin ID, never an arbitrary installation URL. Exact
+npm versions, pinned Git sources and HTTPS archives remain supported. Local HTTP
+is accepted only on loopback or `host.docker.internal` for development. Package
+lifecycle script permissions come from the reviewed build policy, not the browser.

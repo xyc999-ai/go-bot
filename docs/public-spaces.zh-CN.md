@@ -8,13 +8,15 @@ Controller 只按账号中转。Web、桌面和手机端展示同一份 Host 状
 
 `spaces/<公共 ID>/` 是普通源码项目，内部布局和工具由应用作者决定。
 `publish.json` 是作者维护的发布配置：多语言名称、简介、说明、图标、维护者、许可证、
-截图、构建命令和输出目录。`catalog.json` 是 CI 生成的市场目录：补充包地址、大小、
-源码提交和 Release 资源地址。Host 只读取后者，不读取发布配置。
+截图、构建命令和输出目录。发布时生成 Release 附件 `catalog.json`，补充包地址、大小、
+源码提交和 `assets.zip` 地址。Host 从最新 Release 读取目录，不读取发布配置。
 
-检查 CI 构建应用并验证打包。发布 CI 由维护者显式运行，或推送
-`publish/<公共 ID>/<标签>` 触发；使用固定 Go Bot 提交中的 SDK/共享依赖准备构建环境，
-再执行项目自己的构建命令。先上传不可变 Release 包及截图，再更新目录。
-分发包用源码提交标识定位，不引入普通 Space 的应用版本、历史、候选发布或回滚。
+检查 CI 构建应用并验证打包。维护者显式运行发布 CI，可选择单个公共 ID 或 `all`；
+单项只构建该项目，其他项目的安装包和截图从上一份发布复制，首次需先发布 `all`。
+一次发布只生成一个 Release，包含所有应用安装包、统一的 `assets.zip` 和完整目录。
+全部附件上传完成后才公开并设为 latest；失败不会公开半份目录。推送 `publish/<标签>`
+也可触发全量构建发布。构建环境使用固定 Go Bot 提交中的 SDK/共享依赖。
+安装包用源码提交标识定位，不引入普通 Space 的应用版本、历史、候选发布或回滚。
 
 ZIP 只有 `project/`（源码）和 `app/`（以 index.html 为入口的完整静态构建产物）两个
 运输目录。应用自身的图片、视频、模型和依赖都可随构建产物发布；源码排除 node_modules、
@@ -47,11 +49,17 @@ Host 启动读取目录，以 ETag 每五分钟刷新，保留上一次有效快
 
 - `GET /v1/spaces/market`：目录、用户安装记录、安装进度及目录错误。
 - `POST /v1/spaces/market/{公共 ID}/install`：`{language}`，返回 202；操作独立于请求生命周期。
-- `GET/HEAD /v1/spaces/market/{公共 ID}/assets/{文件名}`：Host 中转已声明截图，保留 Range、ETag。
+- `GET/HEAD /v1/spaces/market/{公共 ID}/assets/{文件名}`：Host 读取已声明截图的本地缓存，保留 HEAD、Range、ETag。
 
 Controller 的 `--space-catalog` 配置以 `GO_BOT_SPACE_CATALOG_URL` 传给 Host，默认指向公共
-仓库 main/catalog.json。Controller 不获取、缓存或合并目录。截图元素使用受限的 userId
+仓库 `releases/latest/download/catalog.json`。Controller 不获取、缓存或合并目录。截图元素使用受限的 userId
 查询参数进行账号路由，普通目录和安装接口仍使用账号请求头。
+
+市场截图统一放在 `assets.zip` 的 `<公共 ID>/<文件名>` 下。Host 首次需要图片时按需下载，
+解压缓存到容器临时目录 `/tmp/go-bot/assets/spaces/<资源包地址哈希>/`，并丢弃 ZIP。
+同时请求不同图片共用一次下载；目录切换后清理不再引用的缓存，缓存丢失自动重新获取。
+这些文件不属于账号持久化数据，不写 SQLite，也不放入用户源码或应用发布目录。
+
 
 ## 前端
 

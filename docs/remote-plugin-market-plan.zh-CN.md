@@ -29,12 +29,12 @@ gemini-api 业务包移到新仓库 `plugins/`，连同安装脚本、Skill、�
 - 发布脚本直接在 GitHub Actions 临时 Linux 运行器中按官方方式准备 upstream
   Skills，使用 `npm pack` 制作标准 `.tgz`，不依赖 Docker、不生成插件镜像。
   业务依赖的安装仍由 package.json 的安装脚本提供。
-- 每个插件使用独立 release tag，例如 `agent-browser-v0.1.0`。GitHub Release
-  承载包和展示资源；不使用要求普通用户提供 Token 的 GitHub npm Packages。
-- 新仓库根目录的 `catalog.json` 提供经审核的发布记录。自动从已发布包生成，
-  保留历史版本，区分每个插件的当前推荐版本与用户已安装版本。
-- 先上传完整 release 资源，最后更新目录，避免市场列出尚不能下载的版本。
-  发布失败不覆盖既有目录。发布工具支持先在本地生成、检查，再发布。
+- 一次发布生成一个批次 Release，包含所有安装包、`assets.zip` 和完整的当前 `catalog.json`。
+  单项发布只重新打包指定插件，其他插件从上次发布复制；首次完整发布使用 `all`。
+- Host 从 `releases/latest/download/catalog.json` 读取当前目录，市场文案、图标和教程
+  均以最新目录为准，不按本地安装版本查询。健康安装保持不变，损坏恢复安装最新包。
+- Release 在附件全部上传前保持草稿，成功后才公开并设为 latest。图标和教程统一
+  放入资源 ZIP，由 Host 按需解压缓存到 `/tmp/go-bot/assets/plugins/`，不进账号数据卷。
 - 插件与主程序分别维护 CI；主项目 CI 不再引用已迁出的业务测试和资源。
 
 ## Host 远程市场（2026-12-02 当前方案）

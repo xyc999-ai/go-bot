@@ -79,8 +79,9 @@ model usage or execution turn. See [main-chat design](main-chat-and-first-run-pl
 
 Business plugin sources, original Skills and media are published independently in
 [go-bot-plugins](https://github.com/xyc999-ai/go-bot-plugins), with versioned
-GitHub Release archives and a public catalog. Controller caches and refreshes
-that catalog; Host images contain only the shared runtime and SDK.
+GitHub Release archives and a public catalog. Each Host refreshes the latest
+Release catalog and caches its bundled display resources under `/tmp/go-bot/assets/`;
+Controller only forwards requests. Host images contain only the shared runtime and SDK.
 
 Default plugin selection is written once at account creation from the reviewed
 catalog. The client automatically requests package preparation after core startup;

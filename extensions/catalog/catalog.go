@@ -15,12 +15,13 @@ import (
 	"go-bot/plugin"
 )
 
-const DefaultURL = "https://raw.githubusercontent.com/xyc999-ai/go-bot-plugins/main/catalog.json"
+const DefaultURL = "https://github.com/xyc999-ai/go-bot-plugins/releases/latest/download/catalog.json"
 const AssetPrefix = "/assets/plugins/"
 
 type Entry struct {
 	DefaultEnabled bool   `json:"defaultEnabled,omitempty"`
-	AssetBase      string `json:"assetBase"`
+	AssetsURL      string `json:"assetsUrl,omitempty"`
+	AssetBase      string `json:"assetBase,omitempty"` // Historical release directories.
 	plugin.CatalogEntry
 	Source plugin.Source `json:"source"`
 	Builds []string      `json:"builds,omitempty"`
@@ -58,8 +59,12 @@ func Parse(data []byte) ([]Entry, error) {
 			return nil, fmt.Errorf("%s: icon must reference a backend plugin asset", entry.ID)
 		}
 
-		if err := distributionURL(entry.AssetBase); err != nil || !strings.HasSuffix(entry.AssetBase, "/") {
-			return nil, fmt.Errorf("%s: assetBase must be a release directory URL", entry.ID)
+		if entry.AssetsURL != "" {
+			if err := distributionURL(entry.AssetsURL); err != nil {
+				return nil, fmt.Errorf("%s: invalid assets archive URL", entry.ID)
+			}
+		} else if err := distributionURL(entry.AssetBase); err != nil || !strings.HasSuffix(entry.AssetBase, "/") {
+			return nil, fmt.Errorf("%s: assets archive or historical release directory is required", entry.ID)
 		}
 		paths := []string{entry.Icon}
 		languages := map[string]bool{}

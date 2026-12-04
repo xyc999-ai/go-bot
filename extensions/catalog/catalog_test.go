@@ -23,6 +23,7 @@ func TestCatalogRequiresReviewedPinnedBilingualReleases(t *testing.T) {
 		{"host-directory", func(e *Entry) { e.Source = plugin.Source{Type: "directory", Spec: "/tmp/mail"} }},
 		{"untranslated", func(e *Entry) { e.Description.ZH = "" }},
 		{"unreviewed-icon", func(e *Entry) { e.Icon = "https://example.com/icon.svg" }},
+		{"invalid-assets-url", func(e *Entry) { e.AssetsURL = "file:///private/assets.zip" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			entry := reviewed()
@@ -44,5 +45,12 @@ func TestCatalogRequiresReviewedPinnedBilingualReleases(t *testing.T) {
 	// An empty real catalog is preferable to publishing demo placeholders.
 	if entries, err := Parse([]byte(`[]`)); err != nil || entries == nil {
 		t.Fatal("catalog must serialize as an array")
+	}
+	entry := reviewed()
+	entry.AssetBase = ""
+	entry.AssetsURL = "https://example.com/releases/download/batch/assets.zip"
+	data, _ = json.Marshal([]Entry{entry})
+	if entries, err := Parse(data); err != nil || entries[0].AssetsURL != entry.AssetsURL {
+		t.Fatal("bundled Release catalog rejected", entries, err)
 	}
 }
