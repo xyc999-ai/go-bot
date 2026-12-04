@@ -1,0 +1,45 @@
+name: macOS 27 ARM validation
+on:
+  push:
+    branches: [codex/macos27-probe]
+permissions:
+  contents: read
+jobs:
+  arm64:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect assigned environment
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
+          test "$(uname -m)" = arm64
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install renderer dependencies
+        working-directory: frontend
+        run: npm ci
+      - run: npm ci
+      - run: npm test
+      - name: Package ARM desktop app
+        run: npm run package -- --platform=darwin --arch=arm64
+      - name: Check packaged architecture
+        run: test "$(lipo -archs 'out/Go Bot-darwin-arm64/Go Bot.app/Contents/MacOS/go-bot')" = arm64
+      - name: Run packaged app and video checks
+        env:
+          DESKTOP_EXECUTABLE: out/Go Bot-darwin-arm64/Go Bot.app/Contents/MacOS/go-bot
+        run: |
+          node scripts/smoke.cjs
+          node scripts/video-smoke.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos27-validation
+          path: desktop/test-results/**
+          retention-days: 3
