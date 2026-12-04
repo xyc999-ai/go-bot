@@ -41,15 +41,36 @@ Go Bot 会记住与你交流的背景，持续关注你关心的事，并主动�
 ## 新功能：定制属于你的专属空间
 
 **用自己的想法，定制属于个人的专属空间。** 像平常聊天一样描述需求，
-就能在 Go Bot 中拥有自己的看板、计划或可交互的小工具，把关心的事情放在一起，按照自己的习惯使用。
+就能在 Go Bot 中拥有自己的看板、计划、可交互的小工具，甚至三维场景和小游戏，按照自己的想法使用和探索。
 
 可以从一个整合日常安排、家庭待办、开支和旅行的家庭看板开始，也可以创造完全不同的空间。
 从会话或侧边栏打开后，就能直接操作并保存数据。需求变了，继续告诉 Go Bot 想怎么改：
 调整布局、增减内容，或加入新的功能，让空间随着你的生活一起变化。
 
-https://github.com/user-attachments/assets/58b53c44-06d1-42b9-8b1e-a351f4d228ba
+<table align="center" width="100%">
+  <tr>
+    <td width="33%" valign="top" align="center">
+      <video src="https://github.com/user-attachments/assets/58b53c44-06d1-42b9-8b1e-a351f4d228ba" controls><a href="docs/showcase/mobile/spaces-family-life-en.mp4">观看演示视频</a></video>
+    </td>
+    <td width="33%" valign="top" align="center">
+      <!-- SPACE_DEMO:travel-journal — replace with a <video> using the uploaded GitHub attachment URL for spaces-travel-journal.mp4. -->
+    </td>
+    <td width="33%" valign="top" align="center">
+      <!-- SPACE_DEMO:skate-park — replace with a <video> using the uploaded GitHub attachment URL for spaces-skate-park.mp4. -->
+    </td>
+  </tr>
+</table>
 
-[观看演示视频](docs/showcase/mobile/spaces-family-life-en.mp4) · 从一句需求，到可以实际使用的家庭空间。
+<table align="center" width="67%">
+  <tr>
+    <td width="50%" valign="top" align="center">
+      <!-- SPACE_DEMO:cloud-isles — replace with a <video> using the uploaded GitHub attachment URL for spaces-cloud-isles.mp4. -->
+    </td>
+    <td width="50%" valign="top" align="center">
+      <!-- SPACE_DEMO:portal — replace with a <video> using the uploaded GitHub attachment URL for spaces-portal.mp4. -->
+    </td>
+  </tr>
+</table>
 
 ## 演示
 
