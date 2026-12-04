@@ -1,0 +1,222 @@
+package spacemarket
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"go-bot/internal/accountsettings"
+	"go-bot/internal/spaces"
+)
+
+type Operation struct {
+	State    string `json:"state"`
+	Received int64  `json:"received"`
+	Total    int64  `json:"total"`
+	Error    string `json:"error,omitempty"`
+}
+type View struct {
+	Catalog       []Entry                                      `json:"catalog"`
+	Installations map[string]accountsettings.SpaceInstallation `json:"installations"`
+	Operations    map[string]Operation                         `json:"operations"`
+	CatalogError  string                                       `json:"catalogError,omitempty"`
+}
+type Service struct {
+	Remote     *Remote
+	store      *spaces.Store
+	account    *accountsettings.Store
+	ctx        context.Context
+	cancel     context.CancelFunc
+	mu         sync.Mutex
+	operations map[string]Operation
+	wg         sync.WaitGroup
+	closed     bool
+}
+
+func New(ctx context.Context, store *spaces.Store, account *accountsettings.Store, address string) *Service {
+	if address == "" {
+		address = DefaultURL
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	return &Service{Remote: NewRemote(address), store: store, account: account, ctx: ctx, cancel: cancel, operations: map[string]Operation{}}
+}
+func (s *Service) Close() { s.mu.Lock(); s.closed = true; s.cancel(); s.mu.Unlock(); s.wg.Wait() }
+func (s *Service) Run() {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.wg.Add(1)
+	s.mu.Unlock()
+	defer s.wg.Done()
+	s.Remote.Run(s.ctx, func(err error) { slog.Warn("refresh Space catalog", "error", err) })
+}
+func (s *Service) View() View {
+	entries, err := s.Remote.Entries()
+	v := View{Catalog: entries, Installations: s.account.Snapshot().Spaces, Operations: map[string]Operation{}}
+	if err != nil {
+		v.Catalog = []Entry{}
+		v.CatalogError = "space_catalog_unavailable"
+	}
+	if v.Installations == nil {
+		v.Installations = map[string]accountsettings.SpaceInstallation{}
+	}
+	s.mu.Lock()
+	for id, op := range s.operations {
+		v.Operations[id] = op
+	}
+	s.mu.Unlock()
+	return v
+}
+func (s *Service) Install(id, language string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return errors.New("Space market is stopping")
+	}
+	if _, exists := s.account.Snapshot().Spaces[id]; exists {
+		return nil
+	}
+	if op, ok := s.operations[id]; ok && op.State != "failed" {
+		return nil
+	}
+	entries, err := s.Remote.Entries()
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.ID != id {
+			continue
+		}
+		s.operations[id] = Operation{State: "downloading", Total: e.Size}
+		s.wg.Add(1)
+		go func() {
+			defer s.wg.Done()
+			ctx, cancel := context.WithTimeout(s.ctx, 15*time.Minute)
+			defer cancel()
+			err := s.install(ctx, e, language)
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if err != nil {
+				slog.Warn("install public Space", "id", e.ID, "error", err)
+				s.operations[id] = Operation{State: "failed", Error: "Space installation failed. Please retry."}
+			} else {
+				delete(s.operations, id)
+			}
+		}()
+		return nil
+	}
+	return spaces.ErrNotFound
+}
+
+type progressWriter struct {
+	service *Service
+	id      string
+	file    *os.File
+}
+
+func (w progressWriter) Write(b []byte) (int, error) {
+	n, err := w.file.Write(b)
+	w.service.mu.Lock()
+	op := w.service.operations[w.id]
+	op.Received += int64(n)
+	w.service.operations[w.id] = op
+	w.service.mu.Unlock()
+	return n, err
+}
+func (s *Service) install(ctx context.Context, e Entry, language string) error {
+	dir, err := os.MkdirTemp("", "go-bot-space-install-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.PackageURL, nil)
+	if err != nil {
+		return err
+	}
+	client := *s.Remote.Client
+	client.Timeout = 15 * time.Minute
+	res, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		return errors.New("Space package download failed")
+	}
+	if res.ContentLength > maxPackageBytes {
+		return errors.New("Space package exceeds 1 GiB")
+	}
+	f, err := os.Create(filepath.Join(dir, "package.zip"))
+	if err != nil {
+		return err
+	}
+	n, copyErr := io.Copy(progressWriter{s, e.ID, f}, io.LimitReader(res.Body, e.Size+1))
+	err = errors.Join(copyErr, f.Close())
+	if err != nil {
+		return err
+	}
+	if n > maxPackageBytes || n != e.Size {
+		return errors.New("Space package size does not match catalog")
+	}
+	s.mu.Lock()
+	op := s.operations[e.ID]
+	op.State = "installing"
+	s.operations[e.ID] = op
+	s.mu.Unlock()
+	unpacked := filepath.Join(dir, "unpacked")
+	if err := extract(ctx, filepath.Join(dir, "package.zip"), unpacked); err != nil {
+		return err
+	}
+	_, err = s.store.Import(ctx, e.Name.In(language), "other", filepath.Join(unpacked, "project"), filepath.Join(unpacked, "app"), func(v spaces.Space) error {
+		return s.account.Update(ctx, func(d *accountsettings.Data) error {
+			if d.Spaces == nil {
+				d.Spaces = map[string]accountsettings.SpaceInstallation{}
+			}
+			d.Spaces[e.ID] = accountsettings.SpaceInstallation{SpaceID: v.ID, CatalogURL: s.Remote.URL, PackageID: e.PackageID, PackageURL: e.PackageURL, InstalledAt: time.Now().UTC().Format(time.RFC3339Nano)}
+			return nil
+		})
+	})
+	return err
+}
+
+func jsonReply(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+func (s *Service) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+Path, func(w http.ResponseWriter, r *http.Request) { jsonReply(w, 200, s.View()) })
+	mux.HandleFunc("POST "+Path+"/{id}/install", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Language string `json:"language"`
+		}
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+		d.DisallowUnknownFields()
+		if err := d.Decode(&in); err != nil || d.Decode(new(any)) != io.EOF {
+			jsonReply(w, 400, map[string]string{"error": "invalid_space_install"})
+			return
+		}
+		if err := s.Install(r.PathValue("id"), in.Language); err != nil {
+			status := 503
+			if errors.Is(err, spaces.ErrNotFound) {
+				status = 404
+			}
+			jsonReply(w, status, map[string]string{"error": err.Error()})
+			return
+		}
+		jsonReply(w, 202, s.View())
+	})
+	mux.HandleFunc("GET "+Path+"/{id}/assets/{name}", s.serveAsset)
+	return mux
+}

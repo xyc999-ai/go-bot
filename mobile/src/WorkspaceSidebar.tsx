@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Alert, Animated, Easing, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
-import { BookOpen, Briefcase, HeartPulse, Layers2, LayoutDashboard, Map, MessageCircle, Plus, ShoppingCart, ChessKnight, Wallet } from 'lucide-react-native'
+import { BookOpen, Briefcase, ChevronRight, HeartPulse, Layers2, LayoutDashboard, Map, MessageCircle, Plus, ShoppingCart, ChessKnight, Store, Wallet } from 'lucide-react-native'
 import { ApiError, type Controller, problem, type SessionRow } from './api'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
 import type { SpaceRow } from '../../frontend/src/spaces/bridge'
@@ -10,12 +10,12 @@ import { useLocale } from './locale'
 
 const spaceIcons = { book: BookOpen, cart: ShoppingCart, dashboard: LayoutDashboard, layers: Layers2, map: Map, chess: ChessKnight, briefcase: Briefcase, wallet: Wallet, heart: HeartPulse }
 type Props = {
-  api: Controller; cache: TranscriptCache; active: boolean; selectedChat?: string; selectedSpace?: string
+  api: Controller; cache: TranscriptCache; active: boolean; selectedChat?: string; selectedSpace?: string; selectedMarket: boolean
   topInset: number; bottomInset: number
   close: (action?: () => void) => void
-  onChat: (id: string) => void; onSpace: (id: string) => void; onModelSettings: () => void
+  onChat: (id: string) => void; onSpace: (id: string) => void; onModelSettings: () => void; onMarket: () => void
 }
-export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpace, topInset, bottomInset, close, onChat, onSpace, onModelSettings }: Props) {
+export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpace, selectedMarket, topInset, bottomInset, close, onChat, onSpace, onModelSettings, onMarket }: Props) {
   const { t } = useLocale(), { height } = useWindowDimensions()
   const [rows, setRows] = useState<SessionRow[]>([]), [spaces, setSpaces] = useState<SpaceRow[]>([])
   const [cursor, setCursor] = useState(''), [loading, setLoading] = useState(false), [creating, setCreating] = useState(false)
@@ -25,9 +25,10 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
   const epoch = useRef(0), busy = useRef(false), chatScroll = useRef<ComponentRef<typeof ScrollView>>(null), outerScroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const reduced = useReducedMotion(), selection = useRef(new Animated.Value(0)).current
   const chats = [{ sessionId: api.mainSessionId, title: 'Go Bot', createdAt: '', isMain: true }, ...rows.filter(row => row.sessionId !== api.mainSessionId)]
-  const selectedIndex = chats.findIndex(row => (choice ?? (!selectedSpace ? selectedChat : undefined)) === row.sessionId)
+  const selectedIndex = chats.findIndex(row => (choice ?? (!selectedSpace && !selectedMarket ? selectedChat : undefined)) === row.sessionId)
   const selectionRevealed = useRef(false)
   const highlightedSpace = choice ? (choice.startsWith('space:') ? choice.slice(6) : undefined) : selectedSpace
+  const highlightedMarket = choice ? choice === 'market' : selectedMarket
   useEffect(() => {
     if (active) requestAnimationFrame(() => outerScroll.current?.scrollTo({ y: 0, animated: false }))
     else setTouchingChats(false)
@@ -39,7 +40,7 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
     requestAnimationFrame(() => chatScroll.current?.scrollTo({ y: Math.max(0, selectedIndex * 44 - 88), animated: false }))
   }, [active, selectedIndex])
   const [, invalidate] = useState(0)
-  useEffect(() => { if (active) setChoice(undefined) }, [active, selectedChat, selectedSpace])
+  useEffect(() => { if (active) setChoice(undefined) }, [active, selectedChat, selectedSpace, selectedMarket])
   useEffect(() => {
     if (selectedIndex < 0) return
     const animation = Animated.timing(selection, { toValue: selectedIndex * 44, duration: reduced ? 0 : 170, easing: Easing.out(Easing.cubic), useNativeDriver: true })
@@ -117,8 +118,8 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
     finally { setRenaming(false) }
   }
   return <>
-    <ScrollView ref={outerScroll} testID="workspace-sidebar-scroll" scrollEnabled={!touchingChats} bounces={false} nestedScrollEnabled showsVerticalScrollIndicator={false}
-      contentContainerStyle={[styles.content, { paddingTop: topInset + 22, paddingBottom: bottomInset + 28 }]}>
+    <ScrollView ref={outerScroll} testID="workspace-sidebar-scroll" style={styles.scroll} scrollEnabled={!touchingChats} bounces={false} nestedScrollEnabled showsVerticalScrollIndicator={false}
+      contentContainerStyle={[styles.content, { paddingTop: topInset + 22, paddingBottom: 24 }]}>
       <Text accessibilityRole="header" numberOfLines={1} style={styles.account}>{api.profile.account}</Text>
       <View style={styles.sectionHead}>
         <Text style={styles.caption}>{t('会话')}</Text>
@@ -130,7 +131,7 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
         <View>
           {selectedIndex >= 0 && <Animated.View pointerEvents="none" style={[styles.selection, { transform: [{ translateY: selection }] }]} />}
           {chats.map(row => <Pressable key={row.sessionId} accessibilityRole="button" accessibilityLabel={row.isMain ? 'Go Bot' : row.title || t('未命名会话')}
-            accessibilityState={{ selected: row.sessionId === selectedChat && !selectedSpace }} disabled={creating}
+            accessibilityState={{ selected: row.sessionId === selectedChat && !highlightedSpace && !highlightedMarket }} disabled={creating}
             onPress={() => { setChoice(row.sessionId); close(() => onChat(row.sessionId)) }} onLongPress={() => actions(row)}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
             <MessageCircle size={24} color="#202020" strokeWidth={1.7} />
@@ -153,6 +154,14 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
       {!spaces.length && !spacesError && <Text style={styles.empty}>{t(spacesLoading ? 'Loading…' : 'No spaces yet.')}</Text>}
       {spacesError && <Pressable accessibilityRole="button" onPress={() => void loadSpaces()} style={styles.more}><Text style={styles.note}>{t('无法读取空间，点击重试')}</Text></Pressable>}
     </ScrollView>
+    <View style={[styles.marketSection, { paddingBottom: bottomInset + 18 }]}>
+      <Pressable testID="workspace-space-market-button" accessibilityRole="button" accessibilityLabel={t('Space market')} accessibilityState={{ selected: highlightedMarket }}
+        onPress={() => { setChoice('market'); close(onMarket) }} style={({ pressed }) => [styles.marketButton, highlightedMarket && styles.marketSelected, pressed && styles.pressed]}>
+        <Store size={22} color="#343434" strokeWidth={1.7} />
+        <Text style={styles.marketLabel}>{t('Space market')}</Text>
+        <ChevronRight size={17} color="#919191" strokeWidth={1.7} />
+      </Pressable>
+    </View>
     {rename && <Sheet title={t('重命名会话')} onClose={() => setRename(undefined)} beforeDismiss={dismiss => { if (!renaming) dismiss() }}>{() => <SheetScroll>
       <Field label={t('会话标题')} value={title} onChangeText={setTitle} maxLength={160} autoFocus editable={!renaming} onSubmitEditing={() => void saveTitle()} />
       <Hint error>{t(error)}</Hint><Button label={t('保存')} primary busy={renaming} disabled={!title.trim()} onPress={() => void saveTitle()} />
@@ -160,6 +169,11 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
   </>
 }
 const styles = StyleSheet.create({
+  scroll: { flex: 1 },
+  marketSection: { paddingHorizontal: 18, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#e7e7e7' },
+  marketButton: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 15, borderRadius: 17, borderWidth: 1, borderColor: '#e8e8eb', backgroundColor: '#f5f5f6' },
+  marketSelected: { backgroundColor: '#e9e9ed', borderColor: '#dcdce1' },
+  marketLabel: { flex: 1, color: '#222', fontSize: 16, lineHeight: 23, fontWeight: '500', letterSpacing: -.2 },
   content: { paddingHorizontal: 18 }, account: { fontSize: 24, lineHeight: 31, fontWeight: '600', color: '#171717', letterSpacing: -.5, marginBottom: 30 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 20, marginBottom: 4 },
   caption: { fontSize: 12, lineHeight: 16, fontWeight: '500', color: '#a3a3a3', textTransform: 'uppercase' }, add: { width: 28, height: 26, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },

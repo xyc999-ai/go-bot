@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"go-bot/extensions/catalog"
 	"go-bot/internal/config"
+	spaceapi "go-bot/internal/spacemarket/protocol"
 	dock "go-bot/providers/runtime/docker"
 	cloud "go-bot/providers/runtime/eci"
 	"go-bot/runtime"
@@ -41,6 +42,7 @@ type Manager struct {
 	accountLocks     [64]sync.Mutex
 	containerized    bool
 	PluginCatalogURL string
+	SpaceCatalogURL  string
 }
 
 func InContainer() bool { return os.Getenv("CONTROLLER_CONTAINER") == "1" }
@@ -68,6 +70,7 @@ func New(c config.Config, driver runtime.Driver, store AccountStore) *Manager {
 		Config: c, Driver: driver, Store: store,
 		containerized:    InContainer(),
 		PluginCatalogURL: catalog.DefaultURL,
+		SpaceCatalogURL:  spaceapi.DefaultURL,
 		Client:           &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}
 }
@@ -88,6 +91,9 @@ func (m *Manager) spec(id string, record Account) runtime.Spec {
 	environment := c.HostEnvironment(id, record.HostID, record.HostToken)
 	if m.PluginCatalogURL != "" {
 		environment["GO_BOT_PLUGIN_CATALOG_URL"] = m.PluginCatalogURL
+	}
+	if m.SpaceCatalogURL != "" {
+		environment["GO_BOT_SPACE_CATALOG_URL"] = m.SpaceCatalogURL
 	}
 	spec := runtime.Spec{
 		DeploymentID: id, RunID: record.HostID,

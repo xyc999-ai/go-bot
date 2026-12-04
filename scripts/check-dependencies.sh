@@ -7,6 +7,9 @@ fi
 if go list -deps ./cmd/host | rg -i '/(go-redis|miniredis|redigo)'; then
   echo 'Redis belongs to the Controller. The Host must remain independent.' >&2; exit 1
 fi
+if go list -deps ./cmd/controller | rg '^go-bot/internal/(host|spaces|spacemarket)$'; then
+  echo 'Space installation, storage and media processing belong to the Host, not the Controller.' >&2; exit 1
+fi
 if [[ -n "$(git ls-files -- ':(glob)**/*.env' ':(glob)**/*.env.*' ':(exclude,top,literal).env.example' .local/ configs/local.yaml docs/eci-nas-validation.zh-CN.md)" ]]; then
   echo 'Private environment files, local overrides and private deployment records must not be tracked.' >&2; exit 1
 fi

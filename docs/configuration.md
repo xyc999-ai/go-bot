@@ -187,3 +187,5 @@ store their model selections in the Host data directory.
 [configs/default.yaml](../configs/default.yaml) lists runtime tuning defaults.
 [configs/buildeci.yaml](../configs/buildeci.yaml) lists optional cache sizing,
 retention and wait settings.
+
+Public Space catalogs follow the plugin-market ownership model. `controller --space-catalog URL` passes the URL to account Hosts as `GO_BOT_SPACE_CATALOG_URL`; only Hosts fetch the catalog and install packages. See [Public Spaces](public-spaces.zh-CN.md).

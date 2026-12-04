@@ -1,0 +1,67 @@
+# 公共 Space 市场
+
+公共应用在独立仓库 [go-bot-spaces](https://github.com/xyc999-ai/go-bot-spaces)
+维护源码、发布配置和 Release。Host 负责目录、展示资源、下载、安装和持久化安装来源；
+Controller 只按账号中转。Web、桌面和手机端展示同一份 Host 状态。
+
+## 公共仓库与 CI
+
+`spaces/<公共 ID>/` 是普通源码项目，内部布局和工具由应用作者决定。
+`publish.json` 是作者维护的发布配置：多语言名称、简介、说明、图标、维护者、许可证、
+截图、构建命令和输出目录。`catalog.json` 是 CI 生成的市场目录：补充包地址、大小、
+源码提交和 Release 资源地址。Host 只读取后者，不读取发布配置。
+
+检查 CI 构建应用并验证打包。发布 CI 由维护者显式运行，或推送
+`publish/<公共 ID>/<标签>` 触发；使用固定 Go Bot 提交中的 SDK/共享依赖准备构建环境，
+再执行项目自己的构建命令。先上传不可变 Release 包及截图，再更新目录。
+分发包用源码提交标识定位，不引入普通 Space 的应用版本、历史、候选发布或回滚。
+
+ZIP 只有 `project/`（源码）和 `app/`（以 index.html 为入口的完整静态构建产物）两个
+运输目录。应用自身的图片、视频、模型和依赖都可随构建产物发布；源码排除 node_modules、
+构建输出、缓存和私人环境配置。用户 JSON、SDK 上传文件、账号和会话均不随包分发。
+
+## Host 安装
+
+公共 ID 类似 pluginId，由仓库配置，所有用户共享。安装时生成普通本地 Space UUID，
+运行、SDK、私人数据、源码目录和发布目录始终使用本地 ID。
+
+1. 从 Host 当前目录快照选择公共 ID；客户端不能提交任意包地址。
+2. 在 Host 后台下载，离开页面不会取消；解包只接收 project/、app/ 和常规文件。
+3. 源码进入 `workspaces/spaces/<本地 ID>/`，预构建 app 复用现有发布逻辑进入
+   `.dsh/spaces/apps/<本地 ID>/current/files/`。
+4. 在正常 Space 存储中创建实例，JSON 初值为 `{}`，上传资源独立保存。
+5. 在 `.dsh/storages/account.json` 的 `spaces` 映射中，以公共 ID 记录 spaceId、catalogUrl、
+   packageId、packageUrl、installedAt。这里只记录来源，不存包体或重复保存市场展示信息。
+6. 清理下载包及临时解包目录。失败清理本次实例并提供重试，不展示半成品。
+
+源码工作目录无需另存 dist。Agent 后续仍在普通项目中开发、自行检查和构建，再按现有
+方式发布。既有本地修改和私人数据不会因目录变化或重复点击安装而被覆盖。
+
+解包总量限制 1 GiB；源码和 app 各沿用 512 MiB / 4096 文件限制。路径穿越、软链接、
+重复 ZIP 条目、特殊文件、缺失入口和下载不完整均失败，不执行包内安装脚本。
+
+## 目录与接口
+
+Host 启动读取目录，以 ETag 每五分钟刷新，保留上一次有效快照。客户端刷新只读取 Host
+视图，不直接请求上游。首次目录获取失败显示错误；已有 Space 不受目录故障影响。
+
+- `GET /v1/spaces/market`：目录、用户安装记录、安装进度及目录错误。
+- `POST /v1/spaces/market/{公共 ID}/install`：`{language}`，返回 202；操作独立于请求生命周期。
+- `GET/HEAD /v1/spaces/market/{公共 ID}/assets/{文件名}`：Host 中转已声明截图，保留 Range、ETag。
+
+Controller 的 `--space-catalog` 配置以 `GO_BOT_SPACE_CATALOG_URL` 传给 Host，默认指向公共
+仓库 main/catalog.json。Controller 不获取、缓存或合并目录。截图元素使用受限的 userId
+查询参数进行账号路由，普通目录和安装接口仍使用账号请求头。
+
+## 前端
+
+Web/桌面在 Spaces 内提供“我的空间 / 空间市场”。手机从会话侧栏中独立的“空间市场”
+按钮进入市场，安装后应用出现在普通 Space 列表。市场不使用分类。手机沿用现有原生
+列表样式，只展示线框图标、名称、简介和安装状态，不展示截图；Web/桌面保留截图卡片。
+各端提供搜索与详情，手机触控目标至少 44px。公共目录中的可选 `icon` 是展示图标名，
+不用于分组或筛选；手机支持 `wallet`、`calendar`、`map`、`gamepad`、`layers`、`book`，
+省略或未知时使用 `layers`。
+
+未安装项显示“安装”；下载中显示进度；失败允许重试；已安装项只显示不可交互的
+“已安装”，没有打开按钮。进入应用统一使用普通 Space 列表。首版没有卸载或更新接口，
+不增加独立管理页、预览管理、Agent 动作或后台刷新功能。
