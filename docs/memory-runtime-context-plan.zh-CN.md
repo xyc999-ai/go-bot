@@ -24,7 +24,7 @@ system 只放固定行为规范和记忆使用说明。USER.md 的用户事实/�
 | Persona.IncludeRuntimeContext=false | 关闭运行时上下文及对应读取，包括记忆 |
 | Tools / memory | 是否可调用记忆写入工具，与读取背景独立 |
 
-Persona.Complete 仍只决定 system 是否使用完整替代提示词，不额外关闭运行时资料；需要关闭记忆背景时使用上述现有 RuntimeSources 配置。内置 Standard、Space Agent 和后台研究 Agent 默认继续共享同一账户记忆。已有通过 PromptSections 排除记忆内容的自定义 preset，需要把内容筛选迁到 RuntimeSources；不增加旧字段与新字段的双重隐式规则。
+Persona.Complete 仍只决定 system 是否使用完整替代提示词，不额外关闭运行时资料；需要关闭记忆背景时使用上述现有 RuntimeSources 配置。内置 Standard、Space Agent 和后台个人 Agent 默认继续共享同一账户记忆。已有通过 PromptSections 排除记忆内容的自定义 preset，需要把内容筛选迁到 RuntimeSources；不增加旧字段与新字段的双重隐式规则。
 
 ## 更新、删除与压缩
 

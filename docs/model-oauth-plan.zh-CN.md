@@ -4,7 +4,7 @@
 
 ## 1. 产品与范围
 
-在现有「设置 → 模型」增加「使用 ChatGPT 套餐」连接方式，保留 API key 连接。连接成功后，仍通过现有 endpointId + modelId 参与默认模型、会话选模、后台研究和定时任务。
+在现有「设置 → 模型」增加「使用 ChatGPT 套餐」连接方式，保留 API key 连接。连接成功后，仍通过现有 endpointId + modelId 参与默认模型、会话选模、后台工作和定时任务。
 
 采用 OpenAI 公开的 Sign in with ChatGPT 开源应用套餐授权流程。登录身份与套餐调用权限分别检查：有效登录不等于已经允许推理。首次注册使用 dynamic_agent_client 入口，保存服务端签发的真实 client_id，后续重连复用该 registration。Go Bot 以自己的应用名称注册，无需用户填写 Client ID 或 Secret。
 
@@ -303,7 +303,7 @@ OpenAI 套餐继续使用标准 Responses 地址 https://api.openai.com/v1/respo
 
 账号可用模型通过 OAuth token 调用官方 models 接口获取，使用该返回格式的 models 数组、visibility、slug、display_name；不套用普通 API key 模型列表的 data[].id 解析，也不硬编码所有 GPT 型号。UI 显示 display_name，持久化/请求使用 slug。目录刷新失败保留已选模型和凭据，提示重试。
 
-普通聊天、Space 工作、标题、压缩、后台研究、定时任务都使用同一连接适配，执行中不靠切换 Agent 解决鉴权。
+普通聊天、Space 工作、标题、压缩、后台工作、定时任务都使用同一连接适配，执行中不靠切换 Agent 解决鉴权。
 
 依据：[模型与推理](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)、[当前预览限制](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)。
 

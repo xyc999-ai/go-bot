@@ -15,7 +15,7 @@ import (
 
 const validResult = `{"workSummary":"Checked the available information.","nextCheck":{"at":"2026-11-22T09:30:00+08:00","reason":"Review the expected publication."},"notify":null}`
 
-func TestResultRequiresNextCheckBeforeFinishing(t *testing.T) {
+func TestLegacyResultValidationForRecovery(t *testing.T) {
 	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
 	for _, raw := range []string{
 		strings.Replace(validResult, `"nextCheck":{"at":"2026-11-22T09:30:00+08:00","reason":"Review the expected publication."},`, "", 1),
@@ -27,25 +27,25 @@ func TestResultRequiresNextCheckBeforeFinishing(t *testing.T) {
 		strings.Replace(validResult, `"notify":null`, `"notify":{"message":"Update","evidence":null}`, 1),
 		strings.Replace(validResult, `"notify":null`, `"notify":{"message":"Update","evidence":[{"title":"Source"}]}`, 1),
 	} {
-		if _, err := DecodeResult(json.RawMessage(raw), now); err == nil {
+		if _, err := DecodeLegacyResult(json.RawMessage(raw), now); err == nil {
 			t.Fatalf("accepted invalid result: %s", raw)
 		}
 	}
-	result, err := DecodeResult(json.RawMessage(validResult), now)
+	result, err := DecodeLegacyResult(json.RawMessage(validResult), now)
 	if err != nil || result.Notify != nil || result.NextCheck.UnixMilli() != time.Date(2026, 11, 22, 1, 30, 0, 0, time.UTC).UnixMilli() {
 		t.Fatalf("valid quiet decision: %+v, %v", result, err)
 	}
-	if _, err := DecodeResult(json.RawMessage(validResult), now.AddDate(0, 0, 10)); err == nil {
+	if _, err := DecodeLegacyResult(json.RawMessage(validResult), now.AddDate(0, 0, 10)); err == nil {
 		t.Fatal("old time accepted as a new scheduling decision")
 	}
-	if _, err := DecodeResult(json.RawMessage(validResult), time.Time{}); err != nil {
+	if _, err := DecodeLegacyResult(json.RawMessage(validResult), time.Time{}); err != nil {
 		t.Fatalf("once-valid result cannot be recovered after its time passed: %v", err)
 	}
 }
 
 type outputJournal struct {
 	events []sessionformat.Event
-	output *Output
+	output *legacyOutput
 	fail   bool
 	t      *testing.T
 }
@@ -84,8 +84,8 @@ func (m *outputModel) Complete(_ context.Context, _ []agent.Message, _ []agent.T
 	return modeldata.AssistantMessage{ToolCalls: []modeldata.ToolRequest{{ID: "finish-" + string(rune('a'+m.calls)), Name: "structured_output", Arguments: raw}}}, nil
 }
 
-func TestOutputUsesOrdinaryLoopCanCorrectAndCanRunAgain(t *testing.T) {
-	output, err := NewOutput()
+func TestLegacyOutputJournalRecoveryAcrossTurns(t *testing.T) {
+	output, err := newLegacyOutput()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,10 +116,10 @@ func TestOutputUsesOrdinaryLoopCanCorrectAndCanRunAgain(t *testing.T) {
 	if turnEnds != 1 {
 		t.Fatalf("correction created %d turns", turnEnds)
 	}
-	if results := CommittedResults(s.DurableEvents()); len(results) != 1 || results[0].Turn != 1 {
+	if results := CommittedLegacyResults(s.DurableEvents()); len(results) != 1 || results[0].Turn != 1 {
 		t.Fatalf("recovery did not find the committed corrected decision: %+v", results)
 	}
-	output, err = NewOutput()
+	output, err = newLegacyOutput()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,13 +133,13 @@ func TestOutputUsesOrdinaryLoopCanCorrectAndCanRunAgain(t *testing.T) {
 	if err := sessionformat.ValidateV4Relationships(s.DurableEvents()); err != nil {
 		t.Fatalf("ordinary journal relationships changed: %v", err)
 	}
-	if results := CommittedResults(s.DurableEvents()); len(results) != 2 || results[1].Turn != 2 {
+	if results := CommittedLegacyResults(s.DurableEvents()); len(results) != 2 || results[1].Turn != 2 {
 		t.Fatalf("recovery lost separate per-turn results: %+v", results)
 	}
 }
 
-func TestOutputDoesNotCaptureFailedCommit(t *testing.T) {
-	output, err := NewOutput()
+func TestLegacyOutputRecoveryIgnoresFailedCommit(t *testing.T) {
+	output, err := newLegacyOutput()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestOutputDoesNotCaptureFailedCommit(t *testing.T) {
 	if result, ok := output.Captured(); ok {
 		t.Fatalf("failed result escaped: %+v", result)
 	}
-	if results := CommittedResults(s.DurableEvents()); len(results) != 0 {
+	if results := CommittedLegacyResults(s.DurableEvents()); len(results) != 0 {
 		t.Fatalf("recovery fabricated a failed result: %+v", results)
 	}
 }

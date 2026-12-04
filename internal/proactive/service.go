@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -46,24 +47,25 @@ func (f FileStorage) Save(state State) error {
 	return localstate.WritePrivate(f.Path, data)
 }
 
-// Completed is accepted only after the ordinary Agent RunNext returned and
-// its structured tool result and turn/end have committed to the journal.
+// Completed records a normally completed durable turn. LegacyResult is populated only
+// when recovering legacy structured-output history.
 type Completed struct {
-	Turn        uint64
-	CompletedAt int64
-	Result      Result
+	Turn         uint64
+	CompletedAt  int64
+	LegacyResult LegacyResult
 }
 
 // Hooks bind Host assembly and durable message admission to the scheduler.
 // There is deliberately no step executor, tool dispatcher or child manager.
 type Hooks struct {
-	Prepare      func(context.Context, State) error
-	Collect      func(context.Context, State) error
-	Execute      func(context.Context, State, WakeReason) (Completed, error)
-	Recover      func(context.Context, State) (*Completed, error)
-	ReadResult   func(context.Context, State, uint64) (Completed, error)
-	Deliver      func(context.Context, State, Completed, string) error
-	AcceptPlugin func(context.Context, State, PluginEvent) error
+	Prepare                   func(context.Context, State) error
+	Collect                   func(context.Context, State) error
+	Execute                   func(context.Context, State, WakeReason) (Completed, error)
+	Recover                   func(context.Context, State) (*Completed, error)
+	ReadLegacyResult          func(context.Context, State, uint64) (Completed, error)
+	DeliverLegacyNotification func(context.Context, State, Completed, string) error
+	AcceptPlugin              func(context.Context, State, PluginEvent) error
+	DeliverMessage            func(context.Context, State, Message) error
 }
 
 type Service struct {
@@ -84,7 +86,7 @@ type Service struct {
 }
 
 func NewService(storage Storage, hooks Hooks) (*Service, error) {
-	if storage == nil || hooks.Prepare == nil || hooks.Collect == nil || hooks.Execute == nil || hooks.Deliver == nil || hooks.ReadResult == nil {
+	if storage == nil || hooks.Prepare == nil || hooks.Collect == nil || hooks.Execute == nil {
 		return nil, errors.New("incomplete proactive Host integration")
 	}
 	state, err := storage.Load()
@@ -99,6 +101,16 @@ func NewService(storage Storage, hooks Hooks) (*Service, error) {
 	}
 	if uuid.Validate(state.SessionID) != nil || (state.MainSessionID != "" && uuid.Validate(state.MainSessionID) != nil) {
 		return nil, errors.New("invalid proactive Session identity")
+	}
+	if state.SchemaVersion == 0 {
+		if state.NextCheck != nil {
+			state.Progress = append(state.Progress, Progress{ID: "legacy-next-check", At: state.NextCheck.At, Purpose: state.NextCheck.Reason})
+			state.NextCheck = nil
+		}
+		state.SchemaVersion = 1
+		if err := storage.Save(state); err != nil {
+			return nil, err
+		}
 	}
 	return &Service{state: state, storage: storage, hooks: hooks, now: time.Now, wake: make(chan struct{}, 1)}, nil
 }
@@ -201,6 +213,8 @@ func (s *Service) ModelChanged() error {
 
 func (s *Service) snapshotLocked() State {
 	state := s.state
+	state.Progress = slices.Clone(state.Progress)
+	state.ActiveProgress = slices.Clone(state.ActiveProgress)
 	if state.NextCheck != nil {
 		value := *state.NextCheck
 		state.NextCheck = &value
@@ -218,9 +232,14 @@ func (s *Service) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	status := Status{Enabled: s.enabled, Phase: "waiting", LastRunStartedAt: s.state.LastRunStartedAt, LastCompletedAt: s.state.LastCompletedAt, Error: s.state.LastError}
-	if s.state.NextCheck != nil {
-		status.NextCheckAt, status.NextCheckReason = s.state.NextCheck.UnixMilli(), s.state.NextCheck.Reason
+	for _, item := range s.state.Progress {
+		if status.NextRunAt == 0 || item.UnixMilli() < status.NextRunAt {
+			status.NextRunAt, status.NextRunPurpose = item.UnixMilli(), item.Purpose
+		}
 	}
+	status.NextCheckAt, status.NextCheckReason = status.NextRunAt, status.NextRunPurpose // Older clients.
+	status.ProgressCount = len(s.state.Progress)
+
 	switch {
 	case !s.enabled:
 		status.Phase = "disabled"
@@ -246,28 +265,39 @@ func (s *Service) fail(err error) error {
 }
 
 func (s *Service) apply(completed Completed) error {
-	raw, err := json.Marshal(completed.Result)
-	if err != nil {
-		return err
-	}
-	if _, err := DecodeResult(raw, time.Time{}); err != nil || completed.Turn == 0 || completed.CompletedAt == 0 {
-		return errors.New("background turn has no committed structured decision")
+	if completed.Turn == 0 || completed.CompletedAt == 0 {
+		return errors.New("background turn has no committed completion")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if completed.Turn <= s.state.ResultTurn {
+	if completed.Turn <= s.state.CompletedTurn {
 		return nil
 	}
-	s.state.NextCheck = &completed.Result.NextCheck
-	s.state.ResultTurn, s.state.LastCompletedAt, s.state.LastError = completed.Turn, completed.CompletedAt, ""
-	if completed.Result.Notify != nil {
-		s.state.DeliveryTurn = completed.Turn
-		s.state.DeliveryMessageID = uuid.NewSHA1(uuid.NameSpaceOID, []byte(fmt.Sprintf("go-bot/proactive/%s/%d", s.state.SessionID, completed.Turn))).String()
+	next := s.snapshotLocked()
+	// Retire only due arrangements from this run, preserving concurrent additions
+	// and arrangements the Agent changed while working.
+	for _, active := range next.ActiveProgress {
+		next.Progress = slices.DeleteFunc(next.Progress, func(p Progress) bool { return p == active })
 	}
-	return s.storage.Save(s.state)
+	next.ActiveProgress = nil
+	// One-way compatibility for existing structured-output journals.
+	if completed.LegacyResult.WorkSummary != "" {
+		raw, _ := json.Marshal(completed.LegacyResult)
+		if _, err := DecodeLegacyResult(raw, time.Time{}); err != nil {
+			return err
+		}
+		next.Progress = slices.DeleteFunc(next.Progress, func(p Progress) bool { return p.ID == "legacy-next-check" })
+		next.Progress = append(next.Progress, Progress{ID: "legacy-next-check", At: completed.LegacyResult.NextCheck.At, Purpose: completed.LegacyResult.NextCheck.Reason})
+		if completed.LegacyResult.Notify != nil {
+			next.DeliveryTurn = completed.Turn
+			next.DeliveryMessageID = uuid.NewSHA1(uuid.NameSpaceOID, []byte(fmt.Sprintf("go-bot/proactive/%s/%d", next.SessionID, completed.Turn))).String()
+		}
+	}
+	next.CompletedTurn, next.LastCompletedAt, next.LastError = completed.Turn, completed.CompletedAt, ""
+	return s.saveLocked(next)
 }
 
-func (s *Service) deliver(ctx context.Context) error {
+func (s *Service) deliverLegacyNotification(ctx context.Context) error {
 	s.mu.Lock()
 	if !s.enabled {
 		s.mu.Unlock()
@@ -278,17 +308,18 @@ func (s *Service) deliver(ctx context.Context) error {
 	state := s.snapshotLocked()
 	s.mu.Unlock()
 	defer func() { cancel(); s.mu.Lock(); s.cancel = nil; s.mu.Unlock() }()
+
 	if state.DeliveryMessageID == "" {
 		return nil
 	}
-	completed, err := s.hooks.ReadResult(ctx, state, state.DeliveryTurn)
+	completed, err := s.hooks.ReadLegacyResult(ctx, state, state.DeliveryTurn)
 	if err != nil {
 		return err
 	}
-	if completed.Result.Notify == nil {
+	if completed.LegacyResult.Notify == nil {
 		return errors.New("pending proactive delivery has no notification")
 	}
-	if err := s.hooks.Deliver(ctx, state, completed, state.DeliveryMessageID); err != nil {
+	if err := s.hooks.DeliverLegacyNotification(ctx, state, completed, state.DeliveryMessageID); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -308,6 +339,12 @@ func (s *Service) runOnce(ctx context.Context, reason WakeReason) error {
 	s.running, s.cancel = true, cancel
 	s.enablePending = false
 	s.state.LastRunStartedAt, s.state.LastError = s.now().UnixMilli(), ""
+	s.state.ActiveProgress = nil
+	for _, item := range s.state.Progress {
+		if item.UnixMilli() <= s.state.LastRunStartedAt {
+			s.state.ActiveProgress = append(s.state.ActiveProgress, item)
+		}
+	}
 	state := s.snapshotLocked()
 	var event *PluginEvent
 	if len(s.pendingEvents) > 0 {
@@ -409,7 +446,7 @@ func (s *Service) Run(ctx context.Context) error {
 				}
 				continue
 			}
-			if err := s.deliver(ctx); err != nil {
+			if err := s.deliverLegacyNotification(ctx); err != nil {
 				s.mu.Lock()
 				enabled := s.enabled
 				s.mu.Unlock()
@@ -433,7 +470,7 @@ func (s *Service) Run(ctx context.Context) error {
 				at, reason = s.now(), PluginWake
 			case state.LastRunStartedAt > state.LastCompletedAt:
 				at, reason = s.now(), RecoverWake
-			case state.NextCheck == nil:
+			case state.LastCompletedAt == 0:
 				at, reason = s.now(), InitialWake
 			}
 		}

@@ -28,12 +28,12 @@ The Host injects the Space runtime before application scripts. With a bundler, i
 - assets: id, optional offset. Lists SDK runtime resources and processing state.
 - export_asset: id, assetId, sourcePath. Copies the uploaded original to a new file inside projectPath.
 
-Business data is a flexible JSON object, at most 2 MiB before internal compression. There are no field schemas or collection/record APIs. Later saves replace the object; omitted fields are removed, and {} clears it. Read existing data and preserve unrelated content. A failed load is not an empty document. Editing an exported file does not commit it: use write_data. Data writes require no revision or version fields.
+Business data is a flexible JSON object, at most 2 MiB before internal compression. There are no field schemas or collection/record APIs. Later saves replace the object; omitted fields are removed, and {} clears it. Read existing data and preserve unrelated content. A failed load is not an empty document. Editing an exported file does not commit it: use write_data. The Agent tool remembers the revision from read_data/inspect and rejects a write if another writer changed the data. Read again and merge your changes before retrying; do not blindly retry an old JSON object. No revision argument is needed in the Agent tool.
 
 ## Browser SDK
 
-- `await space.data.read()` → {value,updatedAt}.
-- `await space.data.write(value)` → committed snapshot. Preserve unsaved drafts and offer retry on failure.
+- `await space.data.read()` → {value,updatedAt,revision}.
+- `await space.data.write(value)` → committed snapshot. The SDK carries the last read revision. If data changed, preserve unsaved drafts, read current data and merge before retrying.
 - `space.newId()` → portable UUID, including HTTP and WebView environments.
 - `space.subscribe(listener,intervalMs?)` → unsubscribe. Refreshes runtime state without model inference. Keep editor drafts separate from refreshed data.
 

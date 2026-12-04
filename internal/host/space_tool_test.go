@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"go-bot/harness/attachments"
 	"go-bot/harness/skills"
 	"go-bot/harness/tools"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -283,5 +285,69 @@ func TestSpaceProjectIsIndependentOfConversationWorkspaces(t *testing.T) {
 		if second.Validate(args) == nil {
 			t.Fatal("retired Agent execution API", op)
 		}
+	}
+}
+
+func TestIndependentSpaceAgentsCannotOverwriteEachOthersObservedData(t *testing.T) {
+	root := t.TempDir()
+	store, err := spaces.Open(filepath.Join(root, "spaces.sqlite"), filepath.Join(root, "projects"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	row, err := store.Create(t.Context(), "Shared Space", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := spaceTool{store: store, observed: &sync.Map{}}
+	second := spaceTool{store: store, observed: &sync.Map{}}
+	read := json.RawMessage(`{"operation":"read_data","id":"` + row.ID + `"}`)
+	for _, tool := range []spaceTool{first, second} {
+		if _, err := tool.Execute(t.Context(), read); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(tool spaceTool, value string) error {
+		_, err := tool.Execute(t.Context(), json.RawMessage(`{"operation":"write_data","id":"`+row.ID+`","value":`+value+`}`))
+		return err
+	}
+	if err := write(first, `{"userNote":"keep"}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := write(second, `{"status":"new"}`); !errors.Is(err, spaces.ErrDataConflict) {
+		t.Fatalf("stale Agent overwrote data: %v", err)
+	}
+	if _, err := second.Execute(t.Context(), read); err != nil {
+		t.Fatal(err)
+	}
+	if err := write(second, `{"userNote":"keep","status":"new"}`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFailedSpaceExportDoesNotAdvanceObservedRevision(t *testing.T) {
+	root := t.TempDir()
+	store, err := spaces.Open(filepath.Join(root, "spaces.sqlite"), filepath.Join(root, "projects"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	row, err := store.Create(t.Context(), "App", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tool := spaceTool{store: store, observed: &sync.Map{}}
+	read := json.RawMessage(`{"operation":"read_data","id":"` + row.ID + `","dataPath":"snapshot.json"}`)
+	if _, err := tool.Execute(t.Context(), read); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.WriteData(t.Context(), row.ID, spaces.Data{Value: json.RawMessage(`{"userEdit":true}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tool.Execute(t.Context(), read); err == nil {
+		t.Fatal("export should refuse to overwrite the snapshot")
+	}
+	if _, err := tool.Execute(t.Context(), json.RawMessage(`{"operation":"write_data","id":"`+row.ID+`","value":{}}`)); !errors.Is(err, spaces.ErrDataConflict) {
+		t.Fatalf("failed read allowed overwriting unseen data: %v", err)
 	}
 }

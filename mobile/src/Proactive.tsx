@@ -54,7 +54,7 @@ export function Proactive({ api, onModels }: { api: Controller; onModels: () => 
 
   const issue = status && proactiveProblem(status)
   return <SheetScroll>
-    <Hint>{t('Keeps up with your recent conversations and memory, investigates useful opportunities, and shares relevant findings in your main chat.')}</Hint>
+    <Hint>{t('Follows your conversations and external events, advances useful work, maintains Spaces and other content, and shares important updates in your main chat.')}</Hint>
     <Hint error>{t(error)}</Hint>
     {!status ? !error && <Hint>{t('Loading proactive settings…')}</Hint> : <>
       <Panel style={{ paddingVertical: 22, gap: 14 }}>
@@ -67,9 +67,9 @@ export function Proactive({ api, onModels }: { api: Controller; onModels: () => 
       {__DEV__ && <Panel style={{ paddingVertical: 22, gap: 22 }}>
         <View style={[s.row, { gap: 9 }]}><View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: !status.enabled ? '#a1a8b5' : status.error ? '#ba9260' : '#799a8b' }} /><Text style={[s.caption, { flex: 1 }]}>{t(proactivePhase(status))}</Text></View>
         <View style={{ gap: 10 }}>
-          <View style={[s.row, { gap: 8 }]}><Clock3 size={17} color={muted} strokeWidth={1.7} /><Text style={s.caption}>{t('Next check')}</Text></View>
-          <Text style={[s.body, { fontSize: 19, fontWeight: '600', lineHeight: 27 }]}>{status.enabled ? status.nextCheckAt ? date(status.nextCheckAt) : t('Waiting for the first check') : t('No checks while turned off')}</Text>
-          {status.enabled && !!status.nextCheckReason && <Text style={[s.caption, { lineHeight: 21 }]}>{status.nextCheckReason}</Text>}
+          <View style={[s.row, { gap: 8 }]}><Clock3 size={17} color={muted} strokeWidth={1.7} /><Text style={s.caption}>{t('Next background progress')}</Text></View>
+          <Text style={[s.body, { fontSize: 19, fontWeight: '600', lineHeight: 27 }]}>{status.enabled ? status.nextRunAt ? date(status.nextRunAt) : t('Waiting for new information') : t('No background work while turned off')}</Text>
+          {status.enabled && !!status.nextRunPurpose && <Text style={[s.caption, { lineHeight: 21 }]}>{status.nextRunPurpose}</Text>}
         </View>
         {!!status.lastCompletedAt && <View style={{ gap: 7 }}><Text style={s.caption}>{t('Last completed')}</Text><Text style={s.body}>{date(status.lastCompletedAt)}</Text></View>}
       </Panel>}

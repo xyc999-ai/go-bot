@@ -104,7 +104,7 @@ saved preference. Enable it in **Settings → Proactive assistance** on the Web,
 or **Me → Proactive assistance** on mobile. Enabling requires a usable model
 configuration; otherwise the switch stays off and the client offers to open
 model settings. This configuration check does not call the model service.
-The Web also displays the next check and current status;
+The Web also displays the next background progress time and current status;
 mobile shows those diagnostic details only in Debug builds. Release builds keep
 the switch and actionable configuration/error messages. No new
 deployment environment variable or extra model profile is needed. This feature
@@ -112,24 +112,31 @@ uses the main chat's valid model selection, or the account default if the main
 chat has no selection yet. A broken explicit selection waits for correction.
 Model and connected-service calls can consume the user's API credits.
 
-Host manages an independent persistent background Agent using the existing Go
-AgentLoop. Each successfully finished turn submits a non-null future check time
-and reason through `structured_output`, independently of whether it chooses to
-contact the main chat. New dialogue, memory changes and plugin information use a
-10-minute quiet window and a 30-minute minimum interval from the latest run;
-these gates never delay an AI-selected timer or user Schedule. A successful
-collection consumes the earlier change marker, while later changes remain pending.
-Turning the service off and back on while its Host is running requests an immediate
-check. Repeated configuration synchronization does not trigger another turn; a
-normal Host restart restores the existing AI-selected check time.
+Host manages an independent persistent background personal Agent using the existing
+Go AgentLoop. It can research opportunities, advance work, and maintain Spaces and
+other content. It finishes normally; ordinary output stays in its own history.
+`send_to_main` explicitly delivers a message through the main chat's existing durable
+inbox. `background_progress` creates, lists, updates, or cancels multiple future
+arrangements for this same Agent. Each has a time and a purpose, and tool changes
+persist even if later work fails. A successful run retires its due arrangements
+unless rescheduled. With no arrangements it waits for external information.
 
-The Host stores its private recovery projection in
-`/root/harness/.dsh/storages/proactive.json`; research lives in its ordinary v4
-Session journal. Its internal preset excludes the journal from public chat lists
-and session search. The next timer and pending delivery resume with the Host's
-normal volume/NAS data. Stopping the Host stops checks; Controller never starts
-a Host just because a check is due. Disabling assistance leaves user Schedules
-and previously published replies intact. There is no phone push requirement.
+New dialogue, memory and authorization changes use a 10-minute quiet window and a
+30-minute minimum interval from the latest run. Plugin events and AI-arranged
+progress bypass these gates. A successful collection consumes earlier change markers;
+later changes remain pending. Turning the service off and back on requests an
+immediate run. Repeated synchronization does not trigger a turn; normal Host restart
+restores the existing Session and arrangements.
+
+The Host stores private scheduling state in
+`/root/harness/.dsh/storages/proactive.json`; work lives in its ordinary v4 Session
+journal. Its internal preset excludes the journal from public chat lists and session
+search. Existing nextCheck values migrate into progress arrangements, and pending
+legacy notifications retain their original delivery IDs. New messages use the main
+chat journal directly, with no separate message store. Stopping the Host stops work;
+Controller does not start a Host just because an arrangement is due. Disabling
+assistance leaves user Schedules and published replies intact. See
+[background personal Agent](proactive-discovery-plan.zh-CN.md) for details.
 
 ## Credentials
 

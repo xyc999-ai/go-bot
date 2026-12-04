@@ -18,6 +18,7 @@ import (
 )
 
 var ErrConflict = errors.New("space_operation_unavailable")
+var ErrDataConflict = errors.New("space_data_changed; read the latest data and merge your changes before saving again")
 var ErrInvalid = errors.New("invalid_space_request")
 var ErrNotFound = errors.New("space_not_found")
 
@@ -34,7 +35,7 @@ type Space struct {
 	UpdatedAt   string `json:"updatedAt"`
 }
 type Data struct {
-	Revision  int64           `json:"-"`
+	Revision  int64           `json:"revision"`
 	Value     json.RawMessage `json:"value"`
 	UpdatedAt string          `json:"updatedAt"`
 }
@@ -224,6 +225,32 @@ func (s *Store) WriteData(ctx context.Context, id string, d Data) (Data, error) 
 	err = s.db.QueryRowContext(ctx, "UPDATE data SET revision=revision+1,value=?,updated_at=? WHERE space_id=? RETURNING revision,updated_at", packed, d.UpdatedAt, id).Scan(&d.Revision, &d.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Data{}, ErrNotFound
+	}
+	return d, err
+}
+
+// WriteDataAtRevision is an optimistic lock covering the caller's read/modify/write
+// cycle. The conditional update is atomic across HTTP clients and all Agents.
+func (s *Store) WriteDataAtRevision(ctx context.Context, id string, d Data) (Data, error) {
+	var obj map[string]json.RawMessage
+	if d.Revision < 0 || len(d.Value) > MaxData || json.Unmarshal(d.Value, &obj) != nil || obj == nil {
+		return Data{}, ErrInvalid
+	}
+	packed, err := compressJSON(d.Value)
+	if err != nil {
+		return Data{}, err
+	}
+	expected := d.Revision
+	d.UpdatedAt = now()
+	err = s.db.QueryRowContext(ctx, "UPDATE data SET revision=revision+1,value=?,updated_at=? WHERE space_id=? AND revision=? RETURNING revision,updated_at", packed, d.UpdatedAt, id, expected).Scan(&d.Revision, &d.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		var exists int
+		if e := s.db.QueryRowContext(ctx, "SELECT 1 FROM data WHERE space_id=?", id).Scan(&exists); errors.Is(e, sql.ErrNoRows) {
+			return Data{}, ErrNotFound
+		} else if e != nil {
+			return Data{}, e
+		}
+		return Data{}, ErrDataConflict
 	}
 	return d, err
 }

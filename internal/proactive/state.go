@@ -12,28 +12,31 @@ const (
 type WakeReason string
 
 const (
-	InitialWake WakeReason = "initial"
-	TimedWake   WakeReason = "scheduled-check"
-	ChangeWake  WakeReason = "information-changed"
-	RecoverWake WakeReason = "recovery"
-	EnabledWake WakeReason = "enabled"
-	PluginWake  WakeReason = "plugin-event"
+	InitialWake  WakeReason = "initial"
+	ProgressWake WakeReason = "scheduled-progress"
+	ChangeWake   WakeReason = "information-changed"
+	RecoverWake  WakeReason = "recovery"
+	EnabledWake  WakeReason = "enabled"
+	PluginWake   WakeReason = "plugin-event"
 )
 
-// State is a recovery projection, never a second copy of conversation data.
-// NextCheck is absent only before a successful first run; every accepted
-// Result has a non-null nextCheck. Error does not mean the AI cancelled it.
+// State persists wake arrangements and delivery receipts, not a second copy of conversations.
+// NextCheck and delivery-turn fields are retained only to migrate existing installations.
 type State struct {
-	SessionID        string `json:"sessionId"`
-	MainSessionID    string `json:"mainSessionId"`
-	NextCheck        *Check `json:"nextCheck,omitempty"`
-	LastRunStartedAt int64  `json:"lastRunStartedAt,omitempty"`
-	LastCompletedAt  int64  `json:"lastCompletedAt,omitempty"`
-	PendingChange    bool   `json:"pendingChange"`
-	LastChangeAt     int64  `json:"lastChangeAt,omitempty"`
-	LastError        string `json:"lastError,omitempty"`
-	// ResultTurn identifies the successful structured result already projected.
-	ResultTurn uint64 `json:"resultTurn,omitempty"`
+	SchemaVersion    int          `json:"schemaVersion,omitempty"`
+	Progress         []Progress   `json:"progress,omitempty"`
+	ActiveProgress   []Progress   `json:"activeProgress,omitempty"`
+	SessionID        string       `json:"sessionId"`
+	MainSessionID    string       `json:"mainSessionId"`
+	NextCheck        *LegacyCheck `json:"nextCheck,omitempty"`
+	LastRunStartedAt int64        `json:"lastRunStartedAt,omitempty"`
+	LastCompletedAt  int64        `json:"lastCompletedAt,omitempty"`
+	PendingChange    bool         `json:"pendingChange"`
+	LastChangeAt     int64        `json:"lastChangeAt,omitempty"`
+	LastError        string       `json:"lastError,omitempty"`
+	// CompletedTurn identifies the latest completed turn. The JSON key retains
+	// its original spelling so existing state files resume without conversion.
+	CompletedTurn uint64 `json:"resultTurn,omitempty"`
 	// A durable notification uses this same message ID when retried. Its body
 	// remains in the background journal, not in a second change-content queue.
 	DeliveryMessageID string `json:"deliveryMessageId,omitempty"`
@@ -45,9 +48,9 @@ func (s *State) Changed(now time.Time) {
 	s.LastChangeAt = now.UnixMilli()
 }
 
-// ChangeEligibleAt applies only to the information-change trigger. A timed
+// ChangeWakeAt applies only to the information-change trigger. A timed
 // check, initialization or recovery does not pass through this gate.
-func (s State) ChangeEligibleAt() time.Time {
+func (s State) ChangeWakeAt() time.Time {
 	if !s.PendingChange {
 		return time.Time{}
 	}
@@ -64,13 +67,23 @@ func (s State) ChangeEligibleAt() time.Time {
 func (s State) NextWake() (time.Time, WakeReason) {
 	var at time.Time
 	var reason WakeReason
+	for _, item := range s.Progress {
+		due := item.UnixMilli()
+		if s.LastError != "" && due <= s.LastRunStartedAt {
+			continue
+		}
+		candidate := time.UnixMilli(due)
+		if at.IsZero() || candidate.Before(at) {
+			at, reason = candidate, ProgressWake
+		}
+	}
 	// A failed earlier change check does not cancel an AI-selected future
 	// opportunity. Suppress only a timer already attempted at/after its time,
 	// so a failed overdue check cannot spin on the same due timestamp.
-	if s.NextCheck != nil && (s.LastError == "" || s.NextCheck.UnixMilli() > s.LastRunStartedAt) {
-		at, reason = time.UnixMilli(s.NextCheck.UnixMilli()), TimedWake
+	if s.NextCheck != nil && (at.IsZero() || s.NextCheck.UnixMilli() < at.UnixMilli()) && (s.LastError == "" || s.NextCheck.UnixMilli() > s.LastRunStartedAt) {
+		at, reason = time.UnixMilli(s.NextCheck.UnixMilli()), ProgressWake
 	}
-	if changed := s.ChangeEligibleAt(); !changed.IsZero() && (s.LastError == "" || s.LastChangeAt > s.LastRunStartedAt) && (at.IsZero() || changed.Before(at)) {
+	if changed := s.ChangeWakeAt(); !changed.IsZero() && (s.LastError == "" || s.LastChangeAt > s.LastRunStartedAt) && (at.IsZero() || changed.Before(at)) {
 		at, reason = changed, ChangeWake
 	}
 	return at, reason

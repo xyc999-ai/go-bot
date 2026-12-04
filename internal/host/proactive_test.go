@@ -29,6 +29,7 @@ import (
 	"go-bot/internal/hostruntime"
 	"go-bot/internal/modelsettings"
 	"go-bot/internal/proactive"
+	"go-bot/internal/spaces"
 	"go-bot/providers/model/mainmodel"
 )
 
@@ -115,7 +116,7 @@ func newBackgroundFixture(t *testing.T, root, main, endpoint string, prepareMain
 				PresetToolProviders: map[string]assembly.NativePresetToolProvider{"space": newSpaceToolProvider(nil)},
 				Presets:             presets,
 				ResolveTurnModel:    func(context.Context) (agent.TurnModel, error) { return models.backgroundRoute(main) }, ResolveSelectedModel: models.selected,
-				Provider: "test", ModelID: "test-model", SystemPrompt: assembly.DefaultCoreSystemPrompt, Schedule: native.Schedule, SessionSearch: history, Limits: agent.Limits{MaxSteps: 4, MaxToolCalls: 8, MaxModelCalls: 8}},
+				Provider: "test", ModelID: "test-model", SystemPrompt: assembly.DefaultCoreSystemPrompt, Schedule: native.Schedule, SessionSearch: history, Limits: agent.Limits{MaxSteps: 8, MaxToolCalls: 16, MaxModelCalls: 16}},
 			Identity: assembly.NativeRuntimeIdentity{UserID: "test", SessionID: id, Workspace: cwd, AgentPreset: preset}, HostOwnsSchedule: true,
 			UserMessageAccepted: func() {
 				if b != nil {
@@ -183,17 +184,25 @@ func waitBackground(t *testing.T, check func() bool) {
 	}
 }
 
+func backgroundText(text string) []any {
+	return []any{map[string]any{"type": "message", "id": uuid.NewString(), "role": "assistant", "content": []any{map[string]string{"type": "output_text", "text": text}}}}
+}
+func backgroundCall(name string, args any) []any {
+	raw, _ := json.Marshal(args)
+	return []any{map[string]any{"type": "function_call", "id": uuid.NewString(), "call_id": uuid.NewString(), "name": name, "arguments": string(raw)}}
+}
+func backgroundResponse(w http.ResponseWriter, output []any) {
+	payload, _ := json.Marshal(map[string]any{"type": "response.completed", "response": map[string]any{"id": uuid.NewString(), "status": "completed", "output": output}})
+	w.Header().Set("Content-Type", "text/event-stream")
+	fmt.Fprintf(w, "event: response.completed\ndata: %s\n\n", payload)
+}
+
 func TestBackgroundPluginFactsUseOrdinaryInputWithoutConversationWindow(t *testing.T) {
-	var calls atomic.Int64
 	requests := make(chan string, 3)
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		requests <- string(body)
-		count := calls.Add(1)
-		args, _ := json.Marshal(proactive.Result{WorkSummary: "Checked the supplied facts.", NextCheck: proactive.Check{At: time.Now().Add(24 * time.Hour).Format(time.RFC3339Nano), Reason: "Later"}})
-		payload, _ := json.Marshal(map[string]any{"type": "response.completed", "response": map[string]any{"id": uuid.NewString(), "status": "completed", "output": []any{map[string]any{"type": "function_call", "id": fmt.Sprint("out-", count), "call_id": fmt.Sprint("call-", count), "name": "structured_output", "arguments": string(args)}}}})
-		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprintf(w, "event: response.completed\ndata: %s\n\n", payload)
+		backgroundResponse(w, backgroundText("Processed available information."))
 	}))
 	defer backend.Close()
 	main := uuid.NewString()
@@ -201,115 +210,78 @@ func TestBackgroundPluginFactsUseOrdinaryInputWithoutConversationWindow(t *testi
 	if err := f.b.service.Configure(true, main); err != nil {
 		t.Fatal(err)
 	}
-	waitBackground(t, func() bool { return f.b.service.Snapshot().ResultTurn == 1 })
+	waitBackground(t, func() bool { return f.b.service.Snapshot().CompletedTurn == 1 })
 	<-requests
 	event := proactive.PluginEvent{EventInput: proactive.EventInput{Type: "review", Data: json.RawMessage(`{"pullRequest":123,"reviewState":"changes_requested"}`)}, Source: proactive.PluginSource{Kind: "plugin", PluginID: "github", InstanceID: "work"}}
 	if receipt, err := f.b.service.Notify(event); err != nil || !receipt.Accepted {
 		t.Fatalf("admit: %+v %v", receipt, err)
 	}
-	waitBackground(t, func() bool { state := f.b.service.Snapshot(); return state.ResultTurn == 2 || state.LastError != "" })
-	if state := f.b.service.Snapshot(); state.ResultTurn != 2 {
-		t.Fatalf("plugin research failed: %+v", state)
+	waitBackground(t, func() bool { state := f.b.service.Snapshot(); return state.CompletedTurn == 2 || state.LastError != "" })
+	if state := f.b.service.Snapshot(); state.CompletedTurn != 2 {
+		t.Fatalf("event run failed: %+v", state)
 	}
 	request := <-requests
 	if !strings.Contains(request, "pullRequest") || !strings.Contains(request, "github") {
-		t.Fatal("model did not receive plugin facts and source")
+		t.Fatal("missing plugin facts or source")
 	}
-	artifact, err := f.b.artifact(f.ctx, f.b.service.Snapshot())
-	if err != nil {
-		t.Fatal(err)
+	if strings.Contains(request, `"name":"structured_output"`) || strings.Contains(request, "finish with structured_output") {
+		t.Fatal("obsolete result contract still exposed")
 	}
-	count := 0
-	for _, event := range artifact.Events {
-		if event.Type != "user/message" {
-			continue
-		}
-		var message struct {
-			Role   string
-			Source proactive.PluginSource
-		}
-		if json.Unmarshal(event.Data, &message) == nil && message.Source.Kind == "plugin" {
-			count++
-			if message.Role != "user" || message.Source.PluginID != "github" || message.Source.InstanceID != "work" {
-				t.Fatalf("wrong plugin message: %s", event.Data)
-			}
-		}
-	}
-	if count != 1 {
-		t.Fatalf("plugin facts were not admitted exactly once: %d", count)
+	// No progression is required and no repeated initial wake is manufactured.
+	time.Sleep(30 * time.Millisecond)
+	if f.b.service.Snapshot().CompletedTurn != 2 {
+		t.Fatal("quiet completion without a timer spun")
 	}
 }
 
-func TestBackgroundPresetCanSaveResearchWithoutPresentingOrNotifyingMain(t *testing.T) {
+func TestBackgroundPresetCanSaveWorkWithoutPresentingOrNotifyingMain(t *testing.T) {
 	var calls atomic.Int64
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Tools []struct{ Name string } `json:"tools"`
-		}
+		var req struct{ Tools []struct{ Name string } }
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Error(err)
-			w.WriteHeader(http.StatusBadRequest)
+			w.WriteHeader(400)
 			return
 		}
-		names := make(map[string]bool)
+		names := map[string]bool{}
 		for _, spec := range req.Tools {
 			names[spec.Name] = true
 		}
-		for _, name := range []string{"writefile", "readfile", "shellexecute", "skill", "schedule_list", "schedule_view", "structured_output"} {
+		for _, name := range []string{"writefile", "readfile", "shellexecute", "skill", "schedule_list", "schedule_view", "space", "background_progress", "send_to_main"} {
 			if !names[name] {
-				t.Errorf("background model is missing available capability %s", name)
+				t.Errorf("missing capability %s", name)
 			}
 		}
-		for _, name := range []string{"present", "askuserquestion", "ask_user_question", "exitplanmode", "exit_plan_mode", "get_goal", "create_goal", "update_goal", "subagent", "subagent_fork", "send_message", "interrupt_agent", "list_agents", "workflow", "schedule_create", "schedule_edit"} {
+		for _, name := range []string{"present", "askuserquestion", "ask_user_question", "create_goal", "subagent", "send_message", "schedule_create", "schedule_edit", "structured_output"} {
 			if names[name] {
-				t.Errorf("background model received excluded capability %s", name)
+				t.Errorf("unexpected capability %s", name)
 			}
 		}
-		step := calls.Add(1)
-		var name, args string
-		switch step {
-		case 1:
-			name, args = "writefile", `{"path":"finding.txt","content":"Verified research note."}`
-		default:
-			name = "structured_output"
-			raw, _ := json.Marshal(proactive.Result{WorkSummary: "Saved a research note without contacting the user.", NextCheck: proactive.Check{At: time.Now().Add(24 * time.Hour).Format(time.RFC3339Nano), Reason: "Check for new information later."}})
-			args = string(raw)
+		if calls.Add(1) == 1 {
+			backgroundResponse(w, backgroundCall("writefile", map[string]string{"path": "finding.txt", "content": "Verified research note."}))
+		} else {
+			backgroundResponse(w, backgroundText("Saved the note."))
 		}
-		payload, _ := json.Marshal(map[string]any{"type": "response.completed", "response": map[string]any{"id": uuid.NewString(), "status": "completed", "output": []any{map[string]any{"type": "function_call", "id": fmt.Sprint("out-", step), "call_id": fmt.Sprint("call-", step), "name": name, "arguments": args}}}})
-		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprintf(w, "event: response.completed\ndata: %s\n\n", payload)
 	}))
 	defer backend.Close()
 	root, main := t.TempDir(), uuid.NewString()
 	f := newBackgroundFixture(t, root, main, backend.URL)
-	out := httptest.NewRecorder()
-	f.b.handler(out, httptest.NewRequest(http.MethodPut, proactivePath, strings.NewReader(`{"enabled":true,"mainSessionId":"`+main+`"}`)))
-	if out.Code != http.StatusNoContent {
-		t.Fatalf("configure: %d %s", out.Code, out.Body.String())
+	if err := f.b.service.Configure(true, main); err != nil {
+		t.Fatal(err)
 	}
-	waitBackground(t, func() bool { return f.b.service.Snapshot().ResultTurn == 1 })
+	waitBackground(t, func() bool { return f.b.service.Snapshot().CompletedTurn == 1 })
 	state := f.b.service.Snapshot()
+	if data, err := os.ReadFile(filepath.Join(defaultSessionWorkspace(root, state.SessionID), "finding.txt")); err != nil || string(data) != "Verified research note." {
+		t.Fatalf("note: %q %v", data, err)
+	}
 	artifact, err := f.b.artifact(f.ctx, state)
 	if err != nil {
 		t.Fatal(err)
 	}
-	presented := 0
 	for _, event := range artifact.Events {
-		if event.Type == "deliverables/presented" {
-			presented++
+		if event.Type == "tool/result" && strings.Contains(string(event.Data), `"isError":true`) {
+			t.Fatalf("tool failed: %s", event.Data)
 		}
-		if event.Type == "tool/result" {
-			var result struct{ Message struct{ IsError bool } }
-			if err := json.Unmarshal(event.Data, &result); err != nil || result.Message.IsError {
-				t.Fatalf("background tool failed: %s (%v)", event.Data, err)
-			}
-		}
-	}
-	if presented != 0 || calls.Load() != 2 {
-		t.Fatalf("presented=%d model calls=%d", presented, calls.Load())
-	}
-	if data, err := os.ReadFile(filepath.Join(artifact.Header.CWD, "finding.txt")); err != nil || string(data) != "Verified research note." {
-		t.Fatalf("research file: %q %v", data, err)
 	}
 	mainArtifact, err := f.native.ReadSession(f.ctx, main)
 	if err != nil {
@@ -317,83 +289,57 @@ func TestBackgroundPresetCanSaveResearchWithoutPresentingOrNotifyingMain(t *test
 	}
 	for _, event := range mainArtifact.Events {
 		if event.Type == "deliverables/presented" || (event.Type == "user/message" && strings.Contains(string(event.Data), "agent-message")) {
-			t.Fatal("background research bypassed the quiet notification decision")
+			t.Fatal("quiet work reached main")
 		}
+	}
+	if calls.Load() != 2 || len(state.Progress) != 0 {
+		t.Fatalf("calls=%d state=%+v", calls.Load(), state)
 	}
 }
 
 func TestBackgroundHostRunsQuietThenTimedNotificationWithStandardContext(t *testing.T) {
-	var backgroundCalls atomic.Int64
-	var summaryCalls atomic.Int64
+	var calls, summaryCalls atomic.Int64
 	var mu sync.Mutex
 	var requests [][]byte
-	allowNotify := make(chan struct{})
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		if strings.Contains(string(body), "Summarize the conversation ABOVE as historical evidence") {
 			summaryCalls.Add(1)
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = io.WriteString(w, `{"id":"summary","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"用户正在研究 AI 行业报告。"}]}]}`)
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "summary", "status": "completed", "output": backgroundText("用户正在研究 AI 行业报告。")})
 			return
 		}
-		var req struct {
-			Tools []struct {
-				Name string `json:"name"`
-			}
-		}
+		var req struct{ Tools []struct{ Name string } }
 		if err := json.Unmarshal(body, &req); err != nil {
 			t.Error(err)
 			w.WriteHeader(400)
 			return
 		}
-		isBackground := false
+		background := false
 		for _, tool := range req.Tools {
-			isBackground = isBackground || tool.Name == "structured_output"
+			background = background || tool.Name == "background_progress"
 		}
-		var output []any
-		if isBackground {
-			count := backgroundCalls.Add(1)
-			mu.Lock()
-			requests = append(requests, append([]byte(nil), body...))
-			mu.Unlock()
-			next := time.Now().Add(24 * time.Hour)
-			var notify *proactive.Notification
-			if count == 1 {
-				next = time.Now().Add(150 * time.Millisecond)
-			} else {
-				select {
-				case <-allowNotify:
-				case <-r.Context().Done():
-					return
-				}
-				notify = &proactive.Notification{Message: "AI 行业报告有一项已核实的新信息。", Evidence: []proactive.Evidence{}}
-			}
-			args, _ := json.Marshal(proactive.Result{WorkSummary: "Checked the user's current research context.", NextCheck: proactive.Check{At: next.Format(time.RFC3339Nano), Reason: "Review new published information."}, Notify: notify})
-			output = []any{map[string]any{"type": "function_call", "id": fmt.Sprint("out-", count), "call_id": fmt.Sprint("call-", count), "name": "structured_output", "arguments": string(args)}}
-		} else {
-			output = []any{map[string]any{"type": "message", "id": uuid.NewString(), "role": "assistant", "content": []any{map[string]string{"type": "output_text", "text": "这是已经核实的信息。"}}}}
+		if !background {
+			backgroundResponse(w, backgroundText("这是已经核实的信息。"))
+			return
 		}
-		payload, _ := json.Marshal(map[string]any{"type": "response.completed", "response": map[string]any{"id": uuid.NewString(), "status": "completed", "output": output}})
-		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprintf(w, "event: response.completed\ndata: %s\n\n", payload)
+		mu.Lock()
+		requests = append(requests, append([]byte(nil), body...))
+		mu.Unlock()
+		switch calls.Add(1) {
+		case 1:
+			backgroundResponse(w, backgroundCall("background_progress", map[string]string{"operation": "create", "at": time.Now().Add(250 * time.Millisecond).Format(time.RFC3339Nano), "purpose": "Continue investigating the report."}))
+		case 2:
+			backgroundResponse(w, backgroundText("Future work arranged quietly."))
+		case 3:
+			backgroundResponse(w, backgroundCall("send_to_main", map[string]string{"message": "AI 行业报告有一项已核实的新信息。"}))
+		default:
+			backgroundResponse(w, backgroundText("Main conversation informed."))
+		}
 	}))
 	defer backend.Close()
 	root, main := t.TempDir(), uuid.NewString()
 	f := newBackgroundFixture(t, root, main, backend.URL)
-	defer func() {
-		if t.Failed() {
-			t.Logf("proactive status=%+v calls=%d", f.b.service.Status(), backgroundCalls.Load())
-			state := f.b.service.Snapshot()
-			store := f.b.store(defaultSessionWorkspace(root, state.SessionID))
-			if artifact, err := store.ReadArtifact(context.Background(), state.SessionID); err == nil {
-				for _, event := range artifact.Events {
-					if event.Type == "turn/end" {
-						t.Logf("turn failure: %s", event.Data)
-					}
-				}
-			}
-		}
-	}()
 	runtime, err := f.native.Activate(f.ctx, main, true)
 	if err != nil {
 		t.Fatal(err)
@@ -415,18 +361,7 @@ func TestBackgroundHostRunsQuietThenTimedNotificationWithStandardContext(t *test
 	if out.Code != 204 {
 		t.Fatalf("configure: %d %s", out.Code, out.Body.String())
 	}
-	waitBackground(t, func() bool { return f.b.service.Snapshot().ResultTurn == 1 })
-	before, _ := runtime.DurableSessionEvents()
-	for _, event := range before {
-		if event.Type == "user/message" && strings.Contains(string(event.Data), "agent-message") {
-			t.Fatal("quiet background result was forwarded")
-		}
-	}
-	close(allowNotify)
-	waitBackground(t, func() bool {
-		state := f.b.service.Snapshot()
-		return state.ResultTurn == 2 && state.DeliveryMessageID == ""
-	})
+	waitBackground(t, func() bool { return f.b.service.Snapshot().CompletedTurn == 2 })
 	waitBackground(t, func() bool {
 		events, _ := runtime.DurableSessionEvents()
 		n := 0
@@ -438,87 +373,136 @@ func TestBackgroundHostRunsQuietThenTimedNotificationWithStandardContext(t *test
 		return n == 2
 	})
 	state := f.b.service.Snapshot()
-	if state.PendingChange {
-		t.Fatal("main Agent's proactive reply woke the background Agent again")
+	if state.PendingChange || len(state.Progress) != 0 || state.LastError != "" {
+		t.Fatalf("unexpected state %+v", state)
 	}
 	page, err := listHostSessions(f.ctx, root, "", 100)
 	if err != nil || len(page.Sessions) != 1 || page.Sessions[0].ID != main {
-		t.Fatalf("internal Session leaked into list: %+v %v", page, err)
+		t.Fatalf("internal session leaked: %+v %v", page, err)
 	}
 	if _, err := findHostSession(f.ctx, root, state.SessionID); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("internal Session is publicly addressable: %v", err)
+		t.Fatalf("background publicly addressable: %v", err)
 	}
-	activity, err := f.history.Query(f.ctx, state.SessionID, sessionsearch.Query{})
-	if err != nil || len(activity.Sessions) != 1 {
-		t.Fatalf("activity: %+v %v", activity, err)
+	if summaryCalls.Load() != 2 || calls.Load() != 4 {
+		t.Fatalf("summaries=%d calls=%d", summaryCalls.Load(), calls.Load())
 	}
 	mu.Lock()
 	captured := append([][]byte(nil), requests...)
 	mu.Unlock()
-	if len(captured) != 2 {
-		t.Fatalf("background calls=%d", len(captured))
-	}
-	if summaryCalls.Load() != 2 {
-		t.Fatalf("expected one fresh summary per trigger, got %d", summaryCalls.Load())
-	}
 	for _, raw := range captured {
-		if !strings.Contains(string(raw), "Time sampled while preparing turn") || !strings.Contains(string(raw), "用户正在研究 AI 行业报告") {
-			t.Fatalf("missing standard time or real activity context: %s", raw)
-		}
-		if !strings.Contains(string(raw), "historical times in UTC") || !strings.Contains(string(raw), main) || !strings.Contains(string(raw), " UTC") {
-			t.Fatalf("historical dialogue lacks readable, labelled times: %s", raw)
-		}
-		for _, name := range []string{`"name":"ask_user_question"`, `"name":"create_goal"`, `"name":"schedule_create"`, `"name":"send_message"`} {
-			if strings.Contains(string(raw), name) {
-				t.Fatalf("unavailable interactive/background tool leaked: %s", name)
-			}
+		if !strings.Contains(string(raw), "Time sampled while preparing turn") || !strings.Contains(string(raw), "用户正在研究 AI 行业报告") || !strings.Contains(string(raw), "historical times in UTC") {
+			t.Fatalf("missing ordinary context: %s", raw)
 		}
 	}
+	// Admission is idempotent even after the main Agent has consumed its inbox.
 	events, _ := runtime.DurableSessionEvents()
-	id := ""
+	var relayID string
 	for _, event := range events {
 		if event.Type == "user/message" {
-			var message struct {
+			var m struct {
 				ID     string
 				Source struct{ Kind string }
 			}
-			_ = json.Unmarshal(event.Data, &message)
-			if message.Source.Kind == "agent-message" {
-				id = message.ID
+			_ = json.Unmarshal(event.Data, &m)
+			if m.Source.Kind == "agent-message" {
+				relayID = m.ID
 			}
 		}
 	}
-	if id == "" {
-		t.Fatal("notification was not recorded as an internal user/message")
+	if relayID == "" {
+		t.Fatal("no main message")
 	}
-	completed, err := f.b.readResult(f.ctx, state, 2)
-	if err != nil {
+	if err := f.native.DeliverProactive(f.ctx, main, state.SessionID, relayID, "Repeated delivery"); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.b.deliver(f.ctx, state, completed, id); err != nil {
-		t.Fatal(err)
-	}
-	// A repeated I/O receipt reuses the same ID after the input was claimed.
-	final, _ := runtime.DurableSessionEvents()
+	events, _ = runtime.DurableSessionEvents()
 	relays := 0
-	for _, event := range final {
-		if event.Type == "user/message" && strings.Contains(string(event.Data), `"kind":"agent-message"`) {
+	for _, e := range events {
+		if e.Type == "user/message" && strings.Contains(string(e.Data), `"kind":"agent-message"`) {
 			relays++
 		}
 	}
 	if relays != 1 {
-		t.Fatalf("notification was admitted %d times", relays)
+		t.Fatalf("relays=%d", relays)
 	}
 	f.close(t)
 	restored := newBackgroundFixture(t, root, main, backend.URL, false)
 	response := httptest.NewRecorder()
 	restored.b.handler(response, httptest.NewRequest(http.MethodPut, proactivePath, strings.NewReader(`{"enabled":true,"mainSessionId":"`+main+`"}`)))
 	if response.Code != 204 {
-		t.Fatalf("restore configuration: %d %s", response.Code, response.Body.String())
+		t.Fatalf("restore: %d %s", response.Code, response.Body.String())
 	}
 	waitBackground(t, func() bool { return restored.b.service.Status().Phase == "waiting" })
 	after := restored.b.service.Snapshot()
-	if !restored.native.IsMainSession(main) || after.SessionID != state.SessionID || after.ResultTurn != 2 || after.NextCheck == nil || after.NextCheck.At != state.NextCheck.At || after.DeliveryMessageID != "" || backgroundCalls.Load() != 2 {
-		t.Fatalf("restart lost committed state or repeated work: %+v", after)
+	if after.SessionID != state.SessionID || after.CompletedTurn != 2 || len(after.Progress) != 0 || calls.Load() != 4 {
+		t.Fatalf("restart repeated work: %+v calls=%d", after, calls.Load())
+	}
+}
+
+func TestBackgroundMaintainsSpaceAndCanRecoverFromConcurrentUserEdit(t *testing.T) {
+	root := t.TempDir()
+	store, err := spaces.Open(filepath.Join(root, "spaces.sqlite"), filepath.Join(root, "projects"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	row, err := store.Create(t.Context(), "Custom project board", "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.WriteData(t.Context(), row.ID, spaces.Data{Value: json.RawMessage(`{"phase":"research","note":"initial"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int64
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		switch calls.Add(1) {
+		case 1:
+			if !strings.Contains(string(body), "Spaces are continuing work products too") {
+				t.Error("Space maintenance responsibility missing")
+			}
+			backgroundResponse(w, backgroundCall("space", map[string]any{"operation": "read_data", "id": row.ID}))
+		case 2:
+			if _, err := store.WriteData(t.Context(), row.ID, spaces.Data{Value: json.RawMessage(`{"phase":"research","note":"user edited this while background worked"}`)}); err != nil {
+				t.Error(err)
+			}
+			backgroundResponse(w, backgroundCall("space", map[string]any{"operation": "write_data", "id": row.ID, "value": map[string]string{"phase": "ready", "note": "initial"}}))
+		case 3:
+			if !strings.Contains(string(body), "space_data_changed") {
+				t.Error("Agent did not receive conflict")
+			}
+			backgroundResponse(w, backgroundCall("space", map[string]any{"operation": "read_data", "id": row.ID}))
+		case 4:
+			backgroundResponse(w, backgroundCall("space", map[string]any{"operation": "write_data", "id": row.ID, "value": map[string]string{"phase": "ready", "note": "user edited this while background worked"}}))
+		default:
+			backgroundResponse(w, backgroundText("Updated the board, preserving the user's latest note."))
+		}
+	}))
+	defer backend.Close()
+	main := uuid.NewString()
+	f := newBackgroundFixture(t, root, main, backend.URL)
+	build := f.b.build
+	f.b.build = func(id, cwd, preset string) (*hostruntime.NativeRuntime, error) {
+		runtime, err := build(id, cwd, preset)
+		if err == nil {
+			runtime.Factory.PresetToolProviders["space"] = newSpaceToolProvider(store)
+		}
+		return runtime, err
+	}
+	if err := f.b.service.Configure(true, main); err != nil {
+		t.Fatal(err)
+	}
+	waitBackground(t, func() bool { state := f.b.service.Snapshot(); return state.CompletedTurn == 1 || state.LastError != "" })
+	if state := f.b.service.Snapshot(); state.LastError != "" {
+		t.Fatalf("background failed: %+v", state)
+	}
+	data, err := store.ReadData(t.Context(), row.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var value map[string]string
+	_ = json.Unmarshal(data.Value, &value)
+	if value["phase"] != "ready" || value["note"] != "user edited this while background worked" || calls.Load() != 5 {
+		t.Fatalf("lost user edit: %s calls=%d", data.Value, calls.Load())
 	}
 }

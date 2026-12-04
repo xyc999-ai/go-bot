@@ -42,8 +42,8 @@ func TestPluginEventsBypassConversationWindowsAndWaitForCurrentRun(t *testing.T)
 			if turn == 1 {
 				<-release
 			}
-			result := Result{WorkSummary: "Reviewed event", NextCheck: Check{At: time.Now().Add(24 * time.Hour).Format(time.RFC3339Nano), Reason: "Later"}}
-			return Completed{Turn: turn, CompletedAt: time.Now().UnixMilli(), Result: result}, nil
+			result := LegacyResult{WorkSummary: "Reviewed event", NextCheck: LegacyCheck{At: time.Now().Add(24 * time.Hour).Format(time.RFC3339Nano), Reason: "Later"}}
+			return Completed{Turn: turn, CompletedAt: time.Now().UnixMilli(), LegacyResult: result}, nil
 		}
 		service, err := NewService(&memoryStorage{}, hooks)
 		if err != nil {
@@ -56,7 +56,7 @@ func TestPluginEventsBypassConversationWindowsAndWaitForCurrentRun(t *testing.T)
 			t.Fatal(err)
 		}
 		now := time.Now()
-		service.state.NextCheck = &Check{At: now.Add(24 * time.Hour).Format(time.RFC3339Nano), Reason: "Later"}
+		service.state.NextCheck = &LegacyCheck{At: now.Add(24 * time.Hour).Format(time.RFC3339Nano), Reason: "Later"}
 		service.state.LastRunStartedAt, service.state.LastCompletedAt = now.UnixMilli(), now.UnixMilli()
 		if err := service.Changed(); err != nil {
 			t.Fatal(err)

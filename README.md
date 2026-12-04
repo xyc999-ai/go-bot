@@ -22,7 +22,7 @@ bringing useful discoveries and ideas into the conversation on its own.
 - **Image generation and editing.** Generate images from text or use uploaded images as references. Results appear directly in chat.
 - **Office documents.** Read, create, and edit Word, PowerPoint, and Excel files with OfficeCLI, and deliver them as downloadable attachments.
 - **Long-term memory and cross-session recall.** Save user preferences and agent notes per account, and search past conversations when a task needs earlier context.
-- **Proactive discovery and follow-up.** Enable proactive assistance to let the agent gather and connect relevant information, explore new leads, and share useful findings and suggestions when it judges the timing is right.
+- **Proactive work and follow-up.** Enable proactive assistance to connect new information with your goals, advance work, maintain Spaces and other content, explore new leads, and share important updates when useful.
 
 Use the Web, desktop, or mobile client for chat, file browsing, and downloads.
 Use the Controller's HTTP and server-sent events (SSE) API to
@@ -183,7 +183,7 @@ Choose English, Simplified or Traditional Chinese, Spanish, Japanese, Brazilian 
 
 New accounts automatically install and enable **agent-browser** and **OfficeCLI**. First installation downloads their official CLI dependencies while you can configure your model. Later logins reuse the installation and respect plugins you disable or uninstall. Manage them from the sidebar **Plugin market**. Plugin packages, original Skills, icons and tutorials are published in the independent [plugin repository](https://github.com/xyc999-ai/go-bot-plugins). Refresh the market to discover newly published releases without rebuilding the Host image.
 
-Proactive assistance is off by default. After configuring a usable model, turn it on in **Settings → Proactive assistance**. It researches useful opportunities and shares relevant findings in your main chat, using your model and connected service credits. The settings page also shows its next check. [How it works](docs/configuration.md#proactive-assistance)
+Proactive assistance is off by default. After configuring a usable model, turn it on in **Settings → Proactive assistance**. It follows conversations and external events, advances useful work, maintains Spaces and other content, and shares important updates in your main chat, using your model and connected service credits. The settings page also shows its next background progress time. [How it works](docs/configuration.md#proactive-assistance)
 
 ## Phone via Tailscale
 

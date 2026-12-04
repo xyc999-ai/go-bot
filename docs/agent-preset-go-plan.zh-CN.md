@@ -2,7 +2,7 @@
 
 日期：2026-11-25。状态：Go 内置框架已实施并完成本地验证。本文保留上游功能对照、最终设计契约与实施记录；实际入口和验证范围见第 13 节。
 
-结论：在 Go 内置实现统一的 Preset 定义、注册、解析、绑定与会话选择投影；普通 Agent 与后台研究 Agent 都通过它装配。还原的是上游功能与逻辑，不依赖上游 Cordis 作用域，不实现通用 scope/realm 服务，不将 Go 核心模块重新迁回 Cordis，也不给每个 Preset 或 Agent 安装另一套业务插件。
+结论：在 Go 内置实现统一的 Preset 定义、注册、解析、绑定与会话选择投影；普通 Agent 与后台个人 Agent 都通过它装配。还原的是上游功能与逻辑，不依赖上游 Cordis 作用域，不实现通用 scope/realm 服务，不将 Go 核心模块重新迁回 Cordis，也不给每个 Preset 或 Agent 安装另一套业务插件。
 
 ## 1. 实施前回顾：此前实现了什么，缺少什么
 
@@ -72,7 +72,7 @@
 
 按上游约束：空白会话可以选择；出现第一个 `turn/start` 后，不能再更换 Preset 身份。已有预置欢迎消息本身不等于已经开始 turn，不用“日志是否非空”替代这个判断。
 
-Go 方案只需表达“这个 Agent 使用哪一份能力组合”，不引入上游作用域对象、Context 父链或 realm。一个 Host 内可同时运行 standard 和后台研究 Agent，它们共用 Go 执行机制、同一个插件运行环境；Go 按定义装配各自的工具表、Skill 视图和提示词规则，不给插件新增归属字段。Session、问答、结构化结果捕获、工作目录等有状态资源仍按原有 Agent 生命周期创建，不能放进共享 Definition。
+Go 方案只需表达“这个 Agent 使用哪一份能力组合”，不引入上游作用域对象、Context 父链或 realm。一个 Host 内可同时运行 standard 和后台个人 Agent，它们共用 Go 执行机制、同一个插件运行环境；Go 按定义装配各自的工具表、Skill 视图和提示词规则，不给插件新增归属字段。Session、问答、结构化结果捕获、工作目录等有状态资源仍按原有 Agent 生命周期创建，不能放进共享 Definition。
 
 ## 4. Go 模块和调用入口
 
@@ -146,9 +146,9 @@ Go 注册阶段准备并校验描述及构造引用，不为了模拟上游 eage
 
 Go 工具系统仍拥有完整的 preexecute、execute、postexecute、result 流程。Preset 只决定交给某个 Agent 的实际工具表，不取得调用执行权。
 
-装配分为三个逻辑层：Host 可用贡献 → Preset 选择/局部贡献 → 本次 Agent 激活的局部贡献。后者例如 workflow 或后台运行附加的 `structured_output`。
+装配分为三个逻辑层：Host 可用贡献 → Preset 选择/局部贡献 → 本次 Agent 激活的局部贡献。后者例如 workflow 附加的 `structured_output`，或后台激活时提供的 background_progress 与 send_to_main。
 
-- 全局和继承工具先按组合规则选择，再合并组合局部工具、最后合并本次 Agent 激活的局部工具。局部定义可在可信 Go 装配入口显式替换上层同名定义；同层重名必须报错。不要用一遍最终过滤误删局部贡献：上游的限制作用于继承贡献，当前局部注册不被同一层限制误删。后台的局部贡献只有专用 structured_output，不借局部覆盖重新放入它已经排除的工具。
+- 全局和继承工具先按组合规则选择，再合并组合局部工具、最后合并本次 Agent 激活的局部工具。局部定义可在可信 Go 装配入口显式替换上层同名定义；同层重名必须报错。不要用一遍最终过滤误删局部贡献：上游的限制作用于继承贡献，当前局部注册不被同一层限制误删。后台的局部贡献是 background_progress 与 send_to_main，不借局部覆盖重新放入它已经排除的工具。
 - 合并在交给现有 Loop 之前完成；不能把重复名称原样交给 `installTools`，也不能绕开保留名称和 schema 校验。
 - 给模型的 schema、真正的查找执行、工具说明及相关上下文，都来自同一份已解析工具表。不能仅隐藏 schema，实际调用却仍能找到被排除工具。
 - 每个 step 继续用既有 ToolSource 刷新能力。插件停用、MCP 工具变化后，在同一组合规则内更新；本 step 的请求和执行使用同一份工具集合。
@@ -166,7 +166,7 @@ Skill 清单、`skill` 工具、显式查找使用同一视图；工具可见范
 
 ### 5.3 System prompt
 
-Persona、工具说明、记忆说明和插件提示等必须通过现有装配入口按确定顺序组织，并保留来源。需补齐来源选择，避免基础提示已换成研究身份，随后又无条件拼入全部插件提示。
+Persona、工具说明、记忆说明和插件提示等必须通过现有装配入口按确定顺序组织，并保留来源。需补齐来源选择，避免基础提示已换成专用身份，随后又无条件拼入全部插件提示。
 
 Persona 支持前缀/后缀，以及上游的 `complete` 语义：开启时只使用该身份声明的完整 System 文本，不能再悄悄附加其他 System section。它不改变模型 tools 字段，也不自动关闭独立的 runtime-context；后者由单独策略控制。
 
@@ -303,7 +303,7 @@ schedule_create / schedule_edit
 present
 ```
 
-Schedule 的 list/view、文件读写、Shell、readimage、搜索、浏览器、记忆、session_search、现有其他工具及已启用插件能力全部保留。工具未注册或插件未启用时不凭空补入；后台不因 preset 再安装或启用服务。后台依旧按本轮 Output 捕获对象附加 structured_output，其 nextCheck 必填且 notify 可为空；不让多个 Agent/turn 共用结果对象。
+Schedule 的 list/view、文件读写、Shell、readimage、搜索、浏览器、记忆、session_search、现有其他工具及已启用插件能力全部保留。工具未注册或插件未启用时不凭空补入；后台不因 preset 再安装或启用服务。后台通过 background_progress 管理多个后续安排，通过 send_to_main 联系主会话；普通输出留在自身历史，使用普通完成机制结束。旧结构化结果只用于升级恢复。
 
 不新增后台专用外部操作分类、全局 guard 或审批政策。已有执行权限和工具执行机制保持原样。后台保存研究文件不等于向前端交付，关闭 present 不影响在自己的工作目录写研究笔记；仍由 notify 决定是否向主会话投递发现。
 
@@ -344,7 +344,7 @@ Schedule 的 list/view、文件读写、Shell、readimage、搜索、浏览器�
 - 只有欢迎语的主会话可在 Go 调用层改选；首个 turn 已开始就拒绝。改选后冷恢复、Fork 和新会话 Schedule 捕获同一有效身份，而非旧 Header。
 - Persona 前后缀、模板变量、complete、runtime 开关分别测试；complete 后工具仍按定义可用，记忆/插件提示不会在后续 step 或 compaction 后意外加回。
 - 定义替换后旧 Agent 保持旧定义、新 Agent 使用新定义；Fork 继承仍保留的父定义，重启后按当前定义解析。移除定义后可读原历史，但恢复执行明确失败。
-- 两个后台激活不会共享 structured_output 捕获；后台仍不能使用 present、问答、编排及 Schedule 创建/修改，正常研究与原有触达决策继续可用。
+- 后台激活的历史和工具状态按其 Session 隔离；后台仍不能使用 present、问答、编排及用户 Schedule 创建/修改，通用工作推进、Space 维护和主会话消息能力继续可用。
 - 在选择准备、日志提交与发布边界分别制造失败，确认未提交不改变事实、已提交可按事实重建，不回退成完整 standard 执行。
 
 使用确定性模型和实际装配/日志检查验证框架，不为“证明接口存在”消耗真实模型额度。需做本地 Host/Docker 非回归；没有 UI 变更时不编造新的前端截图验收。
@@ -374,7 +374,7 @@ Schedule 的 list/view、文件读写、Shell、readimage、搜索、浏览器�
 
 本轮已完成纯 Go `agentpreset` 模块及所有既有 Agent 入口的接入。Registry 保留不可变定义引用；各 Agent 的工具实例、问答、MCP 按需加载视图和结构化结果捕获仍独立创建。现有 Agent 保留其已绑定定义，新激活/冷恢复使用 Registry 当前定义；Fork 继承父 Agent 本次绑定。
 
-普通与主会话没有执行机制上的区别：都使用 `standard`。主会话只是账号固定的 `mainSessionId` 和相应产品规则；与普通会话采用相同的 System 装配规则，不注入主会话身份提示，也不新增主会话专用 Preset。后台研究使用同一 Registry 的 `go-bot-proactive`，附加每轮独立的 structured_output。主会话和普通会话不会因后台排除规则失去工具。
+普通与主会话没有执行机制上的区别：都使用 `standard`。主会话只是账号固定的 `mainSessionId` 和相应产品规则；与普通会话采用相同的 System 装配规则，不注入主会话身份提示，也不新增主会话专用 Preset。后台个人 Agent 使用同一 Registry 的 `go-bot-proactive`，通过 background_progress 安排后续工作，通过 send_to_main 联系主会话，并正常结束。主会话和普通会话不会因后台排除规则失去工具。
 
 ### 13.1 实际入口
 

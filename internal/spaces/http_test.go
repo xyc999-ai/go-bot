@@ -23,9 +23,9 @@ func TestHTTPDataScopeAndValidation(t *testing.T) {
 		{"PUT", "/v1/spaces/" + v.ID, `{"title":"Trip","archived":true}`, 400},
 		{"PUT", "/v1/spaces/" + v.ID + "/visibility", `{}`, 404},
 		{"PUT", "/v1/spaces/" + v.ID + "/data", `{"value":{"saved":true}}`, 200},
-		{"PUT", "/v1/spaces/" + v.ID + "/data", `{"value":{"saved":false}}`, 200},
+		{"PUT", "/v1/spaces/" + v.ID + "/data", `{"value":{"saved":false},"revision":1}`, 200},
 		{"PUT", "/v1/spaces/" + v.ID + "/data", `{"value":[]}`, 400},
-		{"PUT", "/v1/spaces/" + v.ID + "/data", `{"value":{}}`, 200},
+		{"PUT", "/v1/spaces/" + v.ID + "/data", `{"value":{},"revision":2}`, 200},
 		{"PUT", "/v1/spaces/" + v.ID, `{"title":"Direct update"}`, 200},
 		{"PUT", "/v1/spaces/" + v.ID + "/data", `{"value":{}} {}`, 400},
 		{"POST", "/v1/spaces/" + v.ID + "/publish", `{}`, 404},
@@ -52,8 +52,8 @@ func TestHTTPDataScopeAndValidation(t *testing.T) {
 			t.Fatalf("metadata exposes a write version: %s", w.Body.String())
 		}
 		if strings.HasSuffix(path, "/data") {
-			if _, ok := result["revision"]; ok {
-				t.Fatalf("data exposes a write revision: %s", w.Body.String())
+			if revision, ok := result["revision"]; !ok || revision != float64(3) {
+				t.Fatalf("data missing current write revision: %s", w.Body.String())
 			}
 		}
 

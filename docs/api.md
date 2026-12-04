@@ -485,20 +485,22 @@ or the account default when no selection exists, before saving the preference.
 without changing the saved preference or starting a Host. Disabling does not
 require a model. Validation checks configuration, without a model API request.
 
-The JSON response contains `enabled`, `phase`, optional `nextCheckAt`,
-`nextCheckReason`, `lastRunStartedAt`, `lastCompletedAt`, and a safe `error` code.
+The JSON response contains `enabled`, `phase`, `progressCount`, optional
+`nextRunAt`, `nextRunPurpose`, `lastRunStartedAt`, `lastCompletedAt`, and a safe
+`error` code. `nextCheckAt` and `nextCheckReason` remain compatibility aliases.
 All timestamps are Unix milliseconds. Phases are `waiting`, `running`,
 `waiting-for-model`, `waiting-for-main`, `disabled`, `host-stopped`, `unavailable`,
-or `error`. Missing next-check fields mean the first successful decision has not
-been made, not an AI choice to stop checking. An explicit invalid main-chat
-selection is not replaced silently. Internal background Session IDs and
-credential values are not returned.
+or `error`. Missing next-run fields mean no future progress arrangement is
+currently scheduled; the Agent can wait for new information. An explicit invalid
+main-chat selection is not replaced silently. Internal background Session IDs
+and credential values are not returned.
 
-There is still one Host-wide SSE connection per client. Internal research does
-not appear as a separate public chat. When a background decision calls for
-contact, a durable `user/message` with source `agent-message` is admitted to the
-main chat's next-turn Inbox and hidden by the public projection. The main
-Agent's ordinary assistant reply then streams through the existing protocol.
+There is still one Host-wide SSE connection per client. Background work does not
+appear as a separate public chat. The background Agent finishes normally and
+uses `background_progress` to manage future work. When it calls `send_to_main`,
+a durable `user/message` with source `agent-message` is admitted to the main
+chat's next-turn Inbox and hidden by the public projection. The main Agent's
+ordinary assistant reply then streams through the existing protocol.
 
 ## Model endpoint protocols
 

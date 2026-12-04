@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 
 	"go-bot/harness/agent"
@@ -23,11 +24,12 @@ import (
 type spaceTool struct {
 	store    *spaces.Store
 	fileRoot string
+	observed *sync.Map
 }
 
 func newSpaceToolProvider(store *spaces.Store) assembly.NativePresetToolProvider {
 	return func(_ context.Context, _ assembly.NativeRuntimeIdentity, _ *sessionformat.LiveSession, _ assembly.Resources) ([]agent.Tool, error) {
-		return []agent.Tool{spaceTool{store: store}, showSpaceTool{store: store}}, nil
+		return []agent.Tool{spaceTool{store: store, observed: &sync.Map{}}, showSpaceTool{store: store}}, nil
 	}
 }
 
@@ -45,7 +47,7 @@ type spaceArgs struct {
 }
 
 func (t spaceTool) Spec() agent.ToolSpec {
-	return agent.ToolSpec{Name: "space", Description: "Create, inspect, publish and maintain personal web applications. Build and check projects with ordinary development tools. Publish copies a complete built directory inside the independent Space project (projectPath), containing index.html; it does not build code. Load space-builder for SDK and environment details. Business data is one JSON object: read_data and write_data replace the whole value, with optional dataPath for workspace JSON files.", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["operation"],"properties":{"operation":{"type":"string","enum":["list","create","inspect","publish","update","read_data","write_data","import_asset","export_asset","assets","export_app"]},"id":{"type":"string"},"title":{"type":"string"},"type":{"type":"string","enum":["dashboard","travel","shopping","reading","work","finance","health","game","other"]},"assetId":{"type":"string"},"offset":{"type":"integer","minimum":0},"sourcePath":{"type":"string"},"dataPath":{"type":"string"},"value":{"type":"object"},"pinned":{"type":"boolean"}}}`)}
+	return agent.ToolSpec{Name: "space", Description: "Create, inspect, publish and maintain personal web applications. Build and check projects with ordinary development tools. Publish copies a complete built directory inside the independent Space project (projectPath), containing index.html; it does not build code. Load space-builder for SDK and environment details. Business data is one JSON object: read_data reads it; write_data replaces it, with optional dataPath for workspace JSON files. Read current data before writing. Writes protect the last observed revision; if data changed, read again and merge your changes before retrying.", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["operation"],"properties":{"operation":{"type":"string","enum":["list","create","inspect","publish","update","read_data","write_data","import_asset","export_asset","assets","export_app"]},"id":{"type":"string"},"title":{"type":"string"},"type":{"type":"string","enum":["dashboard","travel","shopping","reading","work","finance","health","game","other"]},"assetId":{"type":"string"},"offset":{"type":"integer","minimum":0},"sourcePath":{"type":"string"},"dataPath":{"type":"string"},"value":{"type":"object"},"pinned":{"type":"boolean"}}}`)}
 }
 func (t spaceTool) Validate(raw json.RawMessage) error {
 	var a spaceArgs
@@ -105,6 +107,9 @@ func (t spaceTool) Execute(ctx context.Context, raw json.RawMessage) (string, er
 		if err == nil {
 			var data spaces.Data
 			data, err = t.store.ReadData(ctx, a.ID)
+			if err == nil && t.observed != nil {
+				t.observed.Store(a.ID, data.Revision)
+			}
 			v = map[string]any{"space": metadata, "data": data, "applicationAvailable": metadata.Published}
 		}
 	case "publish":
@@ -132,6 +137,9 @@ func (t spaceTool) Execute(ctx context.Context, raw json.RawMessage) (string, er
 		} else {
 			v = data
 		}
+		if err == nil && t.observed != nil {
+			t.observed.Store(a.ID, data.Revision)
+		}
 	case "write_data":
 		value := a.Value
 		if a.DataPath != "" {
@@ -141,7 +149,16 @@ func (t spaceTool) Execute(ctx context.Context, raw json.RawMessage) (string, er
 		}
 		if err == nil {
 			var saved spaces.Data
-			saved, err = t.store.WriteData(ctx, a.ID, spaces.Data{Value: value})
+			var revision int64
+			if t.observed != nil {
+				if prior, ok := t.observed.Load(a.ID); ok {
+					revision = prior.(int64)
+				}
+			}
+			saved, err = t.store.WriteDataAtRevision(ctx, a.ID, spaces.Data{Value: value, Revision: revision})
+			if err == nil && t.observed != nil {
+				t.observed.Store(a.ID, saved.Revision)
+			}
 			v = map[string]any{"saved": err == nil, "bytes": len(saved.Value), "updatedAt": saved.UpdatedAt}
 		}
 	case "update":
