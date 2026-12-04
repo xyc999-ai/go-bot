@@ -177,6 +177,17 @@ func (s *Store) ImportAsset(ctx context.Context, id, name string, r io.Reader) (
 	if strings.HasPrefix(kind, "image/") && n > MaxImageBytes {
 		return Asset{}, ErrAssetTooLarge
 	}
+	// Upload bytes outside the lock; recheck existence before creating any
+	// Space-owned paths so an upload cannot resurrect a deleted Space.
+	s.filesMu.RLock()
+	defer s.filesMu.RUnlock()
+	v, e = s.Get(ctx, id)
+	if e != nil {
+		return Asset{}, e
+	}
+	if v.Archived {
+		return Asset{}, ErrConflict
+	}
 	digest := hex.EncodeToString(h.Sum(nil))
 	existing, e := scanAsset(s.db.QueryRowContext(ctx, "SELECT "+assetColumns+" FROM assets WHERE space_id=? AND sha256=?", id, digest))
 	if e == nil {

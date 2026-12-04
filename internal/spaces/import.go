@@ -14,6 +14,8 @@ import (
 // The transport folders never become part of the source project. No package
 // code is executed and no private business data or uploads are imported.
 func (s *Store) Import(ctx context.Context, title, kind, project, app string, record func(Space) error) (result Space, err error) {
+	s.filesMu.RLock()
+	defer s.filesMu.RUnlock()
 	title = strings.TrimSpace(title)
 	if title == "" || len(title) > 200 {
 		return result, ErrInvalid

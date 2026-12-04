@@ -63,3 +63,19 @@
 .spaces-market-nav { display:flex; gap:4px; margin:0 14px 10px; padding:3px; border:1px solid var(--line); border-radius:9px; }
 .spaces-market-nav button { flex:1; min-height:44px; padding:0 5px; font-size:11px; color:var(--muted); border-radius:6px; }
 .spaces-market-nav button[aria-pressed=true] { color:var(--ink); background:var(--surface-2); }
+
+.space-entry-row { position: relative; display: flex; align-items: center; border-radius: 8px; }
+.space-entry-row .space-entry { padding-right: 38px; }
+.space-entry-row .space-entry-more { position: absolute; right: 4px; width: 30px; height: 30px; opacity: 0; }
+.space-entry-row:hover .space-entry-more, .space-entry-row:focus-within .space-entry-more, .space-entry-more[aria-expanded=true] { opacity: 1; }
+.space-row-menu { position: fixed; z-index: 50; right: auto; }
+.space-actions-menu .space-delete-action { color: var(--danger, #c33d3d); border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; margin-top: 5px; }
+.space-delete-dialog { width: min(410px, calc(100vw - 40px)); box-sizing: border-box; padding: 25px; border: 1px solid var(--line); border-radius: 16px; color: var(--ink); background: var(--canvas); box-shadow: var(--popover-shadow); }
+.space-delete-dialog::backdrop { background: rgb(0 0 0 / .28); }
+.space-delete-dialog h2 { font-size: 18px; font-weight: 550; margin: 0 0 16px; }
+.space-delete-dialog p { color: var(--muted); font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; }
+.space-delete-dialog .space-delete-name { font-weight: 500; color: var(--ink); margin-bottom: 5px; }
+.space-delete-buttons { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+.space-delete-buttons button { padding: 10px 16px; border-radius: 8px; background: var(--surface-2); font-size: 13px; }
+.space-delete-buttons .space-destructive-button { color: #fff; background: #c33d3d; }
+@media (hover: none) { .space-entry-row .space-entry-more { opacity: 1; } }

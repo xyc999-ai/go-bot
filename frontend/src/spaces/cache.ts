@@ -4,12 +4,13 @@ import { spacePath, type SpaceRequest, type SpaceRow } from './bridge.ts'
 export type SpaceData = { value: Record<string, unknown>; updatedAt: string }
 export type SpaceView = { space: SpaceRow; html: string; data: SpaceData; state: Record<string, unknown> }
 export type StoredSpace = { view: SpaceView; shows: Record<string, number>; fetchedAt?: number }
-export type SpaceStorage = { read(id: string): Promise<StoredSpace | undefined>; write(id: string, value: StoredSpace): Promise<void> }
+export type SpaceStorage = { read(id: string): Promise<StoredSpace | undefined>; write(id: string, value: StoredSpace): Promise<void>; remove(id: string): Promise<void> }
 export type CachedSpace = { view?: SpaceView; loading: boolean; error: boolean; generation: number }
 
 // One cache per account. Rendering history only ensures missing entries; only
 // a new showspace event or explicit navigation requests a refresh.
 export class SpaceCache {
+  private deleted = new Set<string>()
   private entries = new Map<string, CachedSpace>()
   private shows = new Map<string, Record<string, number>>()
   private listeners = new Map<string, Set<() => void>>()
@@ -23,6 +24,24 @@ export class SpaceCache {
   private storage: SpaceStorage
   readonly media?: SpaceMediaTransport
   constructor(network: SpaceRequest, storage: SpaceStorage, media?: SpaceMediaTransport) { this.network = network; this.storage = storage; this.media = media }
+  isDeleted(id: string) { return this.deleted.has(id) }
+  async deleteSpace(id: string) {
+    await this.network(spacePath(id), { method: 'DELETE' })
+    await this.forget(id)
+  }
+  private async forget(id: string) {
+    if (this.deleted.has(id)) return
+    this.deleted.add(id)
+    this.dirty.delete(id); this.shows.delete(id); this.fetchedAt.delete(id); this.startedAt.delete(id)
+    this.set(id, { view: undefined, loading: false, error: true, generation: this.get(id).generation + 1 })
+    this.listeners.get('@spaces')?.forEach(fn => fn())
+    // Serialize removal after pending saves; in-flight hydration/loads check the
+    // tombstone before publishing or persisting a response.
+    await (this.saves.get(id) ?? Promise.resolve())
+    void this.media?.remove?.(id).catch(() => {})
+    await this.storage.remove(id).catch(() => {})
+  }
+  private checkAlive(id: string) { if (this.deleted.has(id)) throw Error('Space unavailable.') }
   get(id: string): CachedSpace {
     let entry = this.entries.get(id)
     if (!entry) { entry = { loading: false, error: false, generation: 0 }; this.entries.set(id, entry) }
@@ -42,7 +61,7 @@ export class SpaceCache {
     let load = this.hydration.get(id)
     if (!load) {
       load = this.storage.read(id).then(saved => {
-        if (saved?.view?.space.id === id) {
+        if (!this.deleted.has(id) && saved?.view?.space.id === id) {
           this.shows.set(id, saved.shows ?? {})
           this.fetchedAt.set(id, saved.fetchedAt ?? 0)
           this.set(id, { view: saved.view })
@@ -54,7 +73,7 @@ export class SpaceCache {
   }
   private persist(id: string) {
     const view = this.get(id).view
-    if (!view) return
+    if (!view || this.deleted.has(id)) return
     const saved: StoredSpace = { view, shows: { ...this.shows.get(id) }, fetchedAt: this.fetchedAt.get(id) }
     const previous = this.saves.get(id) ?? Promise.resolve()
     const next = previous.then(() => this.storage.write(id, saved)).catch(() => {})
@@ -63,10 +82,12 @@ export class SpaceCache {
   }
   async ensure(id: string): Promise<SpaceView> {
     await this.hydrate(id)
+    this.checkAlive(id)
     return this.get(id).view ?? this.refresh(id)
   }
   async refresh(id: string): Promise<SpaceView> {
     await this.hydrate(id)
+    this.checkAlive(id)
     const existing = this.flights.get(id)
     if (existing) return existing
     this.startedAt.set(id, Date.now())
@@ -77,6 +98,7 @@ export class SpaceCache {
         do {
           this.dirty.delete(id)
           view = await this.network<SpaceView>(spacePath(id) + '/view')
+          this.checkAlive(id)
           if (view.space.id !== id) throw Error('Unexpected Space')
           const previous = this.get(id)
           const changed = JSON.stringify(previous.view) !== JSON.stringify(view)
@@ -86,6 +108,7 @@ export class SpaceCache {
         this.persist(id)
         return view!
       } catch (error) {
+        if ((error as { status?: number })?.status === 404) await this.forget(id)
         this.set(id, { error: true })
         throw error
       } finally { this.flights.delete(id); this.set(id, { loading: false }) }
@@ -95,6 +118,7 @@ export class SpaceCache {
   }
   async shown(id: string, sessionId: string, seq: number, replay = false, time?: number) {
     await this.hydrate(id)
+    this.checkAlive(id)
     const shows = this.shows.get(id) ?? {}
     if (seq <= (shows[sessionId] ?? -1)) return
     this.shows.set(id, { ...shows, [sessionId]: seq })

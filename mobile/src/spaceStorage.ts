@@ -9,6 +9,10 @@ export function mobileSpaceStorage(account: string): SpaceStorage {
       const file = new File(root, encodeURIComponent(id) + '.json')
       return file.exists ? JSON.parse(await file.text()) as StoredSpace : undefined
     },
+    async remove(id) {
+      const file = new File(root, encodeURIComponent(id) + '.json')
+      if (file.exists) file.delete()
+    },
     async write(id, value) {
       root.create({ intermediates: true, idempotent: true })
       const file = new File(root, encodeURIComponent(id) + '.json')

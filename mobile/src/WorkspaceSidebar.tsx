@@ -6,6 +6,8 @@ import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
 import type { SpaceRow } from '../../frontend/src/spaces/bridge'
 import { spaceIconName } from '../../frontend/src/spaces/icons'
 import { Button, Field, Hint, Sheet, SheetScroll, useReducedMotion } from './ui'
+import { SpaceActionsSheet } from './SpaceActionsSheet'
+import { useSpaceCache } from '../../frontend/src/spaces/cacheContext'
 import { useLocale } from './locale'
 
 const spaceIcons = { book: BookOpen, cart: ShoppingCart, dashboard: LayoutDashboard, layers: Layers2, map: Map, chess: ChessKnight, briefcase: Briefcase, wallet: Wallet, heart: HeartPulse }
@@ -16,6 +18,8 @@ type Props = {
   onChat: (id: string) => void; onSpace: (id: string) => void; onModelSettings: () => void; onMarket: () => void
 }
 export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpace, selectedMarket, topInset, bottomInset, close, onChat, onSpace, onModelSettings, onMarket }: Props) {
+  const spaceCache = useSpaceCache()
+  const [spaceActions, setSpaceActions] = useState<SpaceRow>()
   const { t } = useLocale(), { height } = useWindowDimensions()
   const [rows, setRows] = useState<SessionRow[]>([]), [spaces, setSpaces] = useState<SpaceRow[]>([])
   const [cursor, setCursor] = useState(''), [loading, setLoading] = useState(false), [creating, setCreating] = useState(false)
@@ -61,7 +65,7 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
     const current = epoch.current
     try {
       const result = await api.request<SpaceRow[]>('/v1/spaces')
-      if (current === epoch.current) { setSpaces(result.filter(row => !row.hidden && !row.archived && row.visibleNow !== false)); setSpacesError(false) }
+      if (current === epoch.current) { setSpaces(result.filter(row => !spaceCache.isDeleted(row.id) && !row.hidden && !row.archived && row.visibleNow !== false)); setSpacesError(false) }
     } catch { if (current === epoch.current) setSpacesError(true) }
     finally { if (current === epoch.current) setSpacesLoading(false) }
   }
@@ -73,6 +77,7 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
     const timer = setInterval(() => void loadSpaces(), 10000)
     return () => { epoch.current++; unsubscribe(); summaries(); clearInterval(timer) }
   }, [active, api, cache])
+  useEffect(() => spaceCache.subscribe('@spaces', () => { setSpaces(rows => rows.filter(row => !spaceCache.isDeleted(row.id))); void loadSpaces() }), [spaceCache, api])
   async function createChat() {
     if (busy.current) return
     busy.current = true; setCreating(true)
@@ -144,10 +149,10 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
       {!!error && <Hint error>{t(error)}</Hint>}
       <View style={styles.divider} />
       <Text style={[styles.caption, styles.spacesCaption]}>{t('Spaces')}</Text>
-      {spaces.map(row => {
+      {spaces.filter(row => !spaceCache.isDeleted(row.id)).map(row => {
         const Icon = spaceIcons[spaceIconName(row.type)]
         return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.title} accessibilityState={{ selected: row.id === selectedSpace }}
-          onPress={() => { setChoice('space:' + row.id); close(() => onSpace(row.id)) }} style={({ pressed }) => [styles.row, row.id === highlightedSpace && styles.spaceSelected, pressed && styles.pressed]}>
+          onLongPress={() => setSpaceActions(row)} onPress={() => { setChoice('space:' + row.id); close(() => onSpace(row.id)) }} style={({ pressed }) => [styles.row, row.id === highlightedSpace && styles.spaceSelected, pressed && styles.pressed]}>
           <Icon size={25} color="#494949" strokeWidth={1.65} /><Text numberOfLines={1} style={styles.label}>{row.title}</Text>
         </Pressable>
       })}
@@ -162,6 +167,7 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
         <ChevronRight size={17} color="#919191" strokeWidth={1.7} />
       </Pressable>
     </View>
+    {spaceActions && <SpaceActionsSheet space={spaceActions} onClose={() => setSpaceActions(undefined)} onUpdated={() => void loadSpaces()} />}
     {rename && <Sheet title={t('重命名会话')} onClose={() => setRename(undefined)} beforeDismiss={dismiss => { if (!renaming) dismiss() }}>{() => <SheetScroll>
       <Field label={t('会话标题')} value={title} onChangeText={setTitle} maxLength={160} autoFocus editable={!renaming} onSubmitEditing={() => void saveTitle()} />
       <Hint error>{t(error)}</Hint><Button label={t('保存')} primary busy={renaming} disabled={!title.trim()} onPress={() => void saveTitle()} />

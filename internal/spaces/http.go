@@ -54,6 +54,9 @@ func (s *Store) Handler() http.Handler {
 		v, e := s.Get(r.Context(), r.PathValue("id"))
 		respond(w, v, e)
 	})
+	mux.HandleFunc("DELETE /v1/spaces/{id}", func(w http.ResponseWriter, r *http.Request) {
+		respond(w, map[string]bool{"deleted": true}, s.Delete(r.Context(), r.PathValue("id")))
+	})
 	mux.HandleFunc("PUT /v1/spaces/{id}", func(w http.ResponseWriter, r *http.Request) {
 		var in Space
 		if e := decode(w, r, &in); e != nil {
