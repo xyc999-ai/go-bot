@@ -10,6 +10,9 @@ type Settings struct {
 }
 
 type Status struct {
+	NextRunAt        int64  `json:"nextRunAt,omitempty"`
+	NextRunPurpose   string `json:"nextRunPurpose,omitempty"`
+	ProgressCount    int    `json:"progressCount"`
 	Enabled          bool   `json:"enabled"`
 	Phase            string `json:"phase"`
 	NextCheckAt      int64  `json:"nextCheckAt,omitempty"`

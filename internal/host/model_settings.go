@@ -44,7 +44,7 @@ func (m *hostModels) route(sessionID string) (agent.TurnModel, error) {
 	return agent.TurnModel{Model: model, Route: route}, nil
 }
 
-// Background research follows the main conversation's selection.
+// The background Agent follows the main conversation's selection.
 // Only a genuinely absent selection can use the valid account default; a
 // removed endpoint or model must not silently switch to something else.
 func (m *hostModels) backgroundRoute(mainID string) (agent.TurnModel, error) {

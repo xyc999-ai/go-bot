@@ -217,8 +217,8 @@ func TestProactiveSummaryBudgetAndReadableBoundary(t *testing.T) {
 	}
 }
 
-func TestProactiveSummaryFailureDoesNotBlockResearch(t *testing.T) {
-	var summaries, research atomic.Int64
+func TestProactiveSummaryFailureDoesNotBlockBackgroundWork(t *testing.T) {
+	var summaries, backgroundRuns atomic.Int64
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		if strings.Contains(string(body), "Summarize the conversation ABOVE as historical evidence") {
@@ -227,13 +227,12 @@ func TestProactiveSummaryFailureDoesNotBlockResearch(t *testing.T) {
 			return
 		}
 		var output any = map[string]any{"type": "message", "role": "assistant", "content": []any{map[string]string{"type": "output_text", "text": "Main conversation reply"}}}
-		if strings.Contains(string(body), `"name":"structured_output"`) {
-			research.Add(1)
+		if strings.Contains(string(body), `"name":"background_progress"`) {
+			backgroundRuns.Add(1)
 			if !strings.Contains(string(body), "Conversation summarization failed") {
-				t.Error("research did not see failed-summary coverage")
+				t.Error("background work did not see failed-summary coverage")
 			}
-			args, _ := json.Marshal(proactive.Result{WorkSummary: "Continued with available context.", NextCheck: proactive.Check{At: time.Now().Add(time.Hour).Format(time.RFC3339Nano), Reason: "Check later"}})
-			output = map[string]any{"type": "function_call", "id": "out", "call_id": "call", "name": "structured_output", "arguments": string(args)}
+			output = map[string]any{"type": "message", "role": "assistant", "content": []any{map[string]string{"type": "output_text", "text": "Continued with available context."}}}
 		}
 		payload, _ := json.Marshal(map[string]any{"type": "response.completed", "response": map[string]any{"id": "response", "status": "completed", "output": []any{output}}})
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -246,7 +245,7 @@ func TestProactiveSummaryFailureDoesNotBlockResearch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := runtime.SubmitText(f.ctx, "Continue my research"); err != nil {
+	if _, err := runtime.SubmitText(f.ctx, "Continue my work"); err != nil {
 		t.Fatal(err)
 	}
 	waitBackground(t, func() bool {
@@ -261,9 +260,9 @@ func TestProactiveSummaryFailureDoesNotBlockResearch(t *testing.T) {
 	if err := f.b.service.Configure(true, main); err != nil {
 		t.Fatal(err)
 	}
-	waitBackground(t, func() bool { return f.b.service.Snapshot().ResultTurn == 1 })
-	if summaries.Load() != 1 || research.Load() != 1 || f.b.service.Snapshot().LastError != "" {
-		t.Fatalf("summary failure blocked research: summaries=%d research=%d state=%+v", summaries.Load(), research.Load(), f.b.service.Snapshot())
+	waitBackground(t, func() bool { return f.b.service.Snapshot().CompletedTurn == 1 })
+	if summaries.Load() != 1 || backgroundRuns.Load() != 1 || f.b.service.Snapshot().LastError != "" {
+		t.Fatalf("summary failure blocked background work: summaries=%d backgroundRuns=%d state=%+v", summaries.Load(), backgroundRuns.Load(), f.b.service.Snapshot())
 	}
 }
 

@@ -34,7 +34,7 @@ test('space bridge scopes paths and rejects arbitrary capabilities', async () =>
     request
   )
   assert.ok(saved?.value)
-  assert.deepEqual(JSON.parse(calls[1].options?.body as string), { value: { notes: 'kept' } })
+  assert.deepEqual(JSON.parse(calls[1].options?.body as string), { value: { notes: 'kept' }, revision: 0 })
   const failed = await handleSpaceMessage({ channel: 'go-bot-space', id: '5', method: 'data.read' }, 'owned', async () => {
     throw Error('credential-secret')
   })
@@ -80,6 +80,6 @@ test('space preview permits scoped reads and removed Agent capabilities stay una
       throw Object.assign(Error('private'), { status: 409 })
     }
   )
-  assert.equal(failedWrite?.code, 'request_failed')
+  assert.equal(failedWrite?.code, 'data_changed')
   assert.equal(calls.length, 2)
 })

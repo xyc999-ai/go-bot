@@ -52,7 +52,7 @@ export async function handleSpaceMessage(raw: unknown, id: string, request: Spac
         break
       case 'data.write':
         if (!a.value || typeof a.value !== 'object' || Array.isArray(a.value)) throw Error('Invalid data')
-        reply.value = await request(base + '/data', write('PUT', { value: a.value }))
+        reply.value = await request(base + '/data', write('PUT', { value: a.value, revision: a.revision ?? 0 }))
         break
       case 'state.read':
         reply.value = await request(base + '/state')
@@ -67,8 +67,9 @@ export async function handleSpaceMessage(raw: unknown, id: string, request: Spac
       reply.error = media?.transport.translate?.(mediaError(error)) ?? mediaError(error)
       return reply
     }
-    reply.code = readOnly ? 'read_only' : 'request_failed'
-    reply.error = readOnly ? 'Preview is read-only. Publish before saving.' : 'Space request failed. Please retry.'
+    const conflict = !readOnly && m.method === 'data.write' && (error as { status?: number })?.status === 409
+    reply.code = readOnly ? 'read_only' : conflict ? 'data_changed' : 'request_failed'
+    reply.error = readOnly ? 'Preview is read-only. Publish before saving.' : conflict ? 'Space data changed. Read the latest data and merge your changes before saving again.' : 'Space request failed. Please retry.'
   }
   return reply
 }

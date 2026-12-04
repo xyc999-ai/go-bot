@@ -214,6 +214,7 @@ command -v tsc`, "space-dependencies", "/root/harness/workspaces/spaces/"+space.
 		t.Fatal("showspace metadata must contain only the Space ID")
 	}
 	call("PUT", "/v1/spaces/"+space.ID+"/data", `{"value":{"note":"survives replacement"}}`, 200)
+	call("PUT", "/v1/spaces/"+space.ID+"/data", `{"value":{"note":"stale overwrite"},"revision":0}`, 409)
 	manager.Exec(t, ctx, "sh", "-ec", `test -s /root/harness/.dsh/skills/space-builder/SKILL.md
 test -s /root/harness/.dsh/skills/space-builder/references/platform.md
 test ! -e /root/harness/.dsh/skills/space-builder/assets`)

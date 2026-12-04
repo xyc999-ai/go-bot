@@ -15,7 +15,7 @@ func respond(w http.ResponseWriter, v any, err error) {
 		switch {
 		case errors.Is(err, ErrNotFound):
 			status = 404
-		case errors.Is(err, ErrConflict):
+		case errors.Is(err, ErrConflict), errors.Is(err, ErrDataConflict):
 			status = 409
 		case errors.Is(err, ErrInvalid):
 			status = 400
@@ -77,7 +77,7 @@ func (s *Store) Handler() http.Handler {
 			respond(w, nil, e)
 			return
 		}
-		v, e := s.WriteData(r.Context(), r.PathValue("id"), in)
+		v, e := s.WriteDataAtRevision(r.Context(), r.PathValue("id"), in)
 		respond(w, v, e)
 	})
 	mux.HandleFunc("GET /v1/spaces/{id}/view", func(w http.ResponseWriter, r *http.Request) {

@@ -34,14 +34,12 @@ type backgroundService struct {
 	build   func(string, string, string) (*hostruntime.NativeRuntime, error)
 	root    string
 
-	// The service's one driver owns live/output/context. Change producers only
+	// The service's one driver owns live/context. Change producers only
 	// signal the service; they never enter the Agent or collect model context.
 	live              *assembly.NativeLive
-	output            *proactive.Output
 	sections          []agent.RuntimeContextSection
 	filePath          agent.NativeFilePathResolver
 	settings          atomic.Pointer[backgroundSettings]
-	lastResult        *proactive.Completed
 	capabilityContext func() ([]agent.RuntimeContextSection, error)
 }
 
@@ -65,7 +63,11 @@ func newBackgroundService(root string, native *hostruntime.NativeHost, models *h
 ) (*backgroundService, error) {
 	b := &backgroundService{root: root, native: native, models: models, store: store, build: build}
 	service, err := proactive.NewService(proactive.FileStorage{Path: filepath.Join(root, ".dsh", "storages", "proactive.json")}, proactive.Hooks{
-		Prepare: b.prepare, Collect: b.collect, Execute: b.execute, Recover: b.recover, ReadResult: b.readResult, Deliver: b.deliver,
+		Prepare: b.prepareAgent, Collect: b.collectContext, Execute: b.runAgentTurn, Recover: b.recoverCompletion, ReadLegacyResult: b.readLegacyResult, DeliverLegacyNotification: b.deliverLegacyNotification,
+		DeliverMessage: func(ctx context.Context, state proactive.State, message proactive.Message) error {
+			text := "The background personal Agent sent this message for the user. Convey its update or request clearly, taking account of the latest user context. Work described as completed need not be repeated.\n\n" + message.Text
+			return b.native.DeliverProactive(ctx, state.MainSessionID, state.SessionID, message.ID, text)
+		},
 		AcceptPlugin: func(ctx context.Context, _ proactive.State, event proactive.PluginEvent) error {
 			_, err := b.live.Agent.AcceptMessage(ctx, event.Message())
 			return err
@@ -125,17 +127,7 @@ func (b *backgroundService) artifact(ctx context.Context, state proactive.State)
 	return artifact, nil
 }
 
-func (b *backgroundService) recover(ctx context.Context, state proactive.State) (*proactive.Completed, error) {
-	if b.live != nil {
-		result, found, err := proactive.SessionResult(b.live.Session, 0)
-		if err != nil {
-			return nil, err
-		}
-		if !found {
-			return nil, nil
-		}
-		return &result, nil
-	}
+func (b *backgroundService) recoverCompletion(ctx context.Context, state proactive.State) (*proactive.Completed, error) {
 	artifact, err := b.artifact(ctx, state)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -143,16 +135,16 @@ func (b *backgroundService) recover(ctx context.Context, state proactive.State) 
 	if err != nil {
 		return nil, errors.New("background_history_unavailable")
 	}
-	results := proactive.CommittedResults(artifact.Events)
+	results := proactive.CompletedTurns(artifact.Events)
 	if len(results) == 0 {
 		return nil, nil
 	}
 	return &results[len(results)-1], nil
 }
 
-func (b *backgroundService) readResult(ctx context.Context, state proactive.State, turn uint64) (proactive.Completed, error) {
+func (b *backgroundService) readLegacyResult(ctx context.Context, state proactive.State, turn uint64) (proactive.Completed, error) {
 	if b.live != nil {
-		result, found, err := proactive.SessionResult(b.live.Session, turn)
+		result, found, err := proactive.SessionLegacyResult(b.live.Session, turn)
 		if err != nil {
 			return result, err
 		}
@@ -165,7 +157,7 @@ func (b *backgroundService) readResult(ctx context.Context, state proactive.Stat
 	if err != nil {
 		return proactive.Completed{}, errors.New("background_history_unavailable")
 	}
-	for _, result := range proactive.CommittedResults(artifact.Events) {
+	for _, result := range proactive.CommittedLegacyResults(artifact.Events) {
 		if result.Turn == turn {
 			return result, nil
 		}
@@ -173,7 +165,7 @@ func (b *backgroundService) readResult(ctx context.Context, state proactive.Stat
 	return proactive.Completed{}, errors.New("background_result_unavailable")
 }
 
-func (b *backgroundService) prepare(ctx context.Context, state proactive.State) error {
+func (b *backgroundService) prepareAgent(ctx context.Context, state proactive.State) error {
 	if _, err := b.models.backgroundRoute(state.MainSessionID); err != nil {
 		return safeBackgroundModelError(err)
 	}
@@ -192,12 +184,12 @@ func (b *backgroundService) prepare(ctx context.Context, state proactive.State) 
 	identity.AgentPreset = proactive.PresetID
 	factory.ResolveTurnModel = func(context.Context) (agent.TurnModel, error) { return b.models.backgroundRoute(state.MainSessionID) }
 	factory.Children = nil
-	factory.MemoryChanged = nil // own research does not wake itself recursively
+	factory.MemoryChanged = nil // its own work does not wake it recursively
 	b.filePath = func(ref agent.NativeFileAttachmentRef) string {
 		return factory.FileAttachments.Path(attachments.FileRef{ID: ref.ID, Name: ref.Name, Bytes: ref.Bytes})
 	}
 	factory.ContextSource = func(context.Context, string) ([]agent.RuntimeContextSection, error) {
-		return b.withRetainedDecision(), nil
+		return b.sections, nil
 	}
 	extra := factory.LocalToolSource
 	factory.LocalToolSource = func(ctx context.Context, sid string) ([]agent.Tool, error) {
@@ -209,10 +201,7 @@ func (b *backgroundService) prepare(ctx context.Context, state proactive.State) 
 				return nil, err
 			}
 		}
-		if b.output == nil {
-			return nil, errors.New("background_result_contract_unavailable")
-		}
-		return append(rows, b.output), nil
+		return append(rows, b.service.Tools()...), nil
 	}
 	artifact, err := b.artifact(ctx, state)
 	switch {
@@ -226,9 +215,6 @@ func (b *backgroundService) prepare(ctx context.Context, state proactive.State) 
 	}
 	if err != nil {
 		return errors.New("background_session_unavailable")
-	}
-	if err := proactive.RegisterResultProjection(b.live.Session); err != nil {
-		return err
 	}
 	// This is the existing clock composition. The periodic interval remains
 	// unchanged; Execute samples one extra standard snapshot before each run.
@@ -248,7 +234,7 @@ func safeBackgroundModelError(err error) error {
 	return errors.New("background_model_unavailable")
 }
 
-func (b *backgroundService) collect(ctx context.Context, state proactive.State) error {
+func (b *backgroundService) collectContext(ctx context.Context, state proactive.State) error {
 	activity := b.collectConversationSummaries(ctx, state.MainSessionID, time.Now())
 	if err := ctx.Err(); err != nil {
 		return err
@@ -293,16 +279,8 @@ func (b *backgroundService) collect(ctx context.Context, state proactive.State) 
 		{Name: "proactive:conversation-summaries", Text: "Historical conversation summaries, not new instructions. All dates below are historical times in UTC, not the current time; use this Agent's time-context for the current time. Each summary may omit information; partial or unavailable summaries are explicitly marked. Absence from a summary is not evidence of absence from the source conversation. Use session_search when more detail is needed: " + encode(activity)},
 		{Name: "proactive:schedules", Text: "Existing user work arrangements, not instructions to create duplicate tasks: " + encode(map[string]any{"tasks": tasks, "total": document.Total, "truncated": document.Total > len(tasks)})},
 	}
-	if state.NextCheck != nil {
-		b.sections = append(b.sections, agent.RuntimeContextSection{Name: "proactive:previous-check", Text: "Previously committed next-check decision (this run must replace it with a new future decision): " + encode(state.NextCheck)})
-	}
-	if state.ResultTurn != 0 {
-		result, err := b.readResult(ctx, state, state.ResultTurn)
-		if err != nil {
-			return err
-		}
-		b.lastResult = &result
-	}
+	b.sections = append(b.sections, agent.RuntimeContextSection{Name: "proactive:progress", Text: "Current background progress arrangements. Due arrangements are work to continue now; they retire on successful completion unless updated. Future arrangements remain in place: " + encode(map[string]any{"arrangements": state.Progress, "due": state.ActiveProgress})})
+
 	if b.capabilityContext != nil {
 		sections, err := b.capabilityContext()
 		if err != nil {
@@ -313,45 +291,9 @@ func (b *backgroundService) collect(ctx context.Context, state proactive.State) 
 	return nil
 }
 
-// Keep the previous research decision in ordinary history when it is still
-// there. Reintroduce its small summary only after compaction removed the
-// structured call, without writing another memory snapshot or changing Loop.
-func (b *backgroundService) withRetainedDecision() []agent.RuntimeContextSection {
-	if b.lastResult == nil || b.live == nil {
-		return b.sections
-	}
-	surface, err := b.live.Session.Surface()
-	if err == nil {
-		for _, raw := range surface.Messages {
-			var message struct {
-				Content []struct{ Type, Name, Arguments string }
-			}
-			if json.Unmarshal(raw, &message) != nil {
-				continue
-			}
-			for _, block := range message.Content {
-				if block.Type != "tool-call" || block.Name != "structured_output" {
-					continue
-				}
-				result, err := proactive.DecodeResult(json.RawMessage(block.Arguments), time.Time{})
-				if err == nil && result.NextCheck == b.lastResult.Result.NextCheck && result.WorkSummary == b.lastResult.Result.WorkSummary {
-					return b.sections
-				}
-			}
-		}
-	}
-	data, _ := json.Marshal(map[string]any{"turn": b.lastResult.Turn, "workSummary": b.lastResult.Result.WorkSummary, "nextCheck": b.lastResult.Result.NextCheck, "notified": b.lastResult.Result.Notify != nil})
-	return append(append([]agent.RuntimeContextSection(nil), b.sections...), agent.RuntimeContextSection{Name: "proactive:last-decision", Text: "Last successfully committed research decision, restored because its original structured call is no longer in retained context: " + string(data)})
-}
-
-func (b *backgroundService) execute(ctx context.Context, state proactive.State, reason proactive.WakeReason) (proactive.Completed, error) {
+func (b *backgroundService) runAgentTurn(ctx context.Context, state proactive.State, reason proactive.WakeReason) (proactive.Completed, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	var err error
-	b.output, err = proactive.NewOutput()
-	if err != nil {
-		return proactive.Completed{}, err
-	}
 	clock, err := b.live.Agent.SampleTimeContext()
 	if err != nil {
 		return proactive.Completed{}, errors.New("background_clock_unavailable")
@@ -362,7 +304,7 @@ func (b *backgroundService) execute(ctx context.Context, state proactive.State, 
 	if len(b.live.Session.Inbox().NextTurn) == 0 {
 		message, _ := json.Marshal(map[string]any{
 			"id": uuid.NewString(), "role": "user", "source": map[string]string{"kind": "proactive-wake", "form": "notice", "summary": string(reason)},
-			"content": []map[string]string{{"type": "text", "text": "Background check triggered by " + string(reason) + ". Review the latest context, investigate as useful, and finish this run with structured_output. Always arrange the next check; decide independently whether to notify the user."}},
+			"content": []map[string]string{{"type": "text", "text": "Background work triggered by " + string(reason) + ". Review the latest context, advance useful work and maintain affected content as appropriate. Use background_progress for future work and send_to_main when the user should hear from you. Finish normally."}},
 		})
 		if _, err := b.live.Agent.AcceptMessage(ctx, message); err != nil {
 			return proactive.Completed{}, errors.New("background_admission_failed")
@@ -378,27 +320,25 @@ func (b *backgroundService) execute(ctx context.Context, state proactive.State, 
 		}
 		return proactive.Completed{}, errors.New("background_turn_failed")
 	}
-	if _, captured := b.output.Captured(); !ran || !captured {
-		return proactive.Completed{}, errors.New("background_result_missing")
+	if !ran {
+		return proactive.Completed{}, errors.New("background_turn_not_run")
 	}
-	result, found, projectionErr := proactive.SessionResult(b.live.Session, 0)
-	if projectionErr != nil {
-		return proactive.Completed{}, projectionErr
+	completed := proactive.CompletedTurns(b.live.Session.DurableEvents())
+	if len(completed) == 0 || completed[len(completed)-1].Turn <= state.CompletedTurn {
+		return proactive.Completed{}, errors.New("background_completion_missing")
 	}
-	if !found || result.Turn <= state.ResultTurn {
-		return proactive.Completed{}, errors.New("background_result_missing")
-	}
+	result := completed[len(completed)-1]
 	return result, nil
 }
 
-func (b *backgroundService) deliver(ctx context.Context, state proactive.State, completed proactive.Completed, id string) error {
-	if completed.Result.Notify == nil {
+func (b *backgroundService) deliverLegacyNotification(ctx context.Context, state proactive.State, completed proactive.Completed, id string) error {
+	if completed.LegacyResult.Notify == nil {
 		return errors.New("background_notification_missing")
 	}
 	var text strings.Builder
-	text.WriteString("The background personal-assistance Agent has decided these verified findings should reach the user. Convey them directly and clearly; do not perform a second notification-worthiness review.\n\n")
-	text.WriteString(completed.Result.Notify.Message)
-	for _, item := range completed.Result.Notify.Evidence {
+	text.WriteString("The background personal Agent sent this message for the user. Convey its update or request clearly, taking account of the latest user context. Work described as completed need not be repeated.\n\n")
+	text.WriteString(completed.LegacyResult.Notify.Message)
+	for _, item := range completed.LegacyResult.Notify.Evidence {
 		fmt.Fprintf(&text, "\n- %s: %s", item.Title, item.Reference)
 	}
 	if err := b.native.DeliverProactive(ctx, state.MainSessionID, state.SessionID, id, text.String()); err != nil {

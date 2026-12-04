@@ -52,7 +52,7 @@ export function Proactive({ userId, onModels }: { userId: string; onModels: () =
   return <section className="proactive-settings">
     <div className="provider-settings-intro">
       <h2 className="settings-section-title">{t('Proactive assistance')}</h2>
-      <p className="model-muted">{t('Keeps up with your recent conversations and memory, investigates useful opportunities, and shares relevant findings in your main chat.')}</p>
+      <p className="model-muted">{t('Follows your conversations and external events, advances useful work, maintains Spaces and other content, and shares important updates in your main chat.')}</p>
     </div>
     {error && <p className="account-error" role="alert">{t(error)}</p>}
     {!status ? !error && <p role="status">{t('Loading proactive settings…')}</p> : <>
@@ -64,7 +64,7 @@ export function Proactive({ userId, onModels }: { userId: string; onModels: () =
       <div className="proactive-status" role="status">
         <div className="proactive-status-heading"><span className={'proactive-dot ' + (status.enabled ? status.phase : 'disabled')} /><span>{t(proactivePhase(status))}</span></div>
         <dl>
-          <div><dt><Clock3 size={16} aria-hidden="true" />{t('Next check')}</dt><dd>{status.enabled ? status.nextCheckAt ? date(status.nextCheckAt) : t('Waiting for the first check') : t('No checks while turned off')}{status.enabled && status.nextCheckReason && <p className="proactive-reason">{status.nextCheckReason}</p>}</dd></div>
+          <div><dt><Clock3 size={16} aria-hidden="true" />{t('Next background progress')}</dt><dd>{status.enabled ? status.nextRunAt ? date(status.nextRunAt) : t('Waiting for new information') : t('No background work while turned off')}{status.enabled && status.nextRunPurpose && <p className="proactive-reason">{status.nextRunPurpose}</p>}</dd></div>
           {status.lastCompletedAt && <div><dt>{t('Last completed')}</dt><dd>{date(status.lastCompletedAt)}</dd></div>}
         </dl>
         {issue && <p className="model-muted">{t(issue)}</p>}

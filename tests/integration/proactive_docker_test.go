@@ -49,25 +49,30 @@ func TestDockerProactiveQuietTimedNotifyAndRecovery(t *testing.T) {
 		}
 		background := false
 		for _, tool := range input.Tools {
-			background = background || tool.Name == "structured_output"
+			background = background || tool.Name == "background_progress"
 		}
 		var output []any
 		if background {
 			count := calls.Add(1)
-			next := time.Now().Add(24 * time.Hour)
-			var notify *proactive.Notification
-			if count == 1 {
-				next = time.Now().Add(3 * time.Second)
-			} else {
+			switch count {
+			case 1:
+				args, _ := json.Marshal(map[string]string{"operation": "create", "at": time.Now().Add(3 * time.Second).Format(time.RFC3339Nano), "purpose": "Continue the user's work."})
+				output = []any{webCall("progress-first", "background_progress", string(args))}
+			case 2:
+				output = []any{map[string]any{"type": "message", "role": "assistant", "content": []any{map[string]string{"type": "output_text", "text": "Quietly arranged future work."}}}}
+			case 3:
 				select {
 				case <-release:
 				case <-r.Context().Done():
 					return
 				}
-				notify = &proactive.Notification{Message: "A verified proactive update is ready for the user.", Evidence: []proactive.Evidence{}}
+				output = []any{webCall("notify-main", "send_to_main", `{"message":"A verified proactive update is ready for the user."}`)}
+			case 4:
+				args, _ := json.Marshal(map[string]string{"operation": "create", "at": time.Now().Add(24 * time.Hour).Format(time.RFC3339Nano), "purpose": "Continue when more information is expected."})
+				output = []any{webCall("progress-next", "background_progress", string(args))}
+			default:
+				output = []any{map[string]any{"type": "message", "role": "assistant", "content": []any{map[string]string{"type": "output_text", "text": "User informed and future work arranged."}}}}
 			}
-			args, _ := json.Marshal(proactive.Result{WorkSummary: "Checked available context.", NextCheck: proactive.Check{At: next.Format(time.RFC3339Nano), Reason: "Revisit the expected information."}, Notify: notify})
-			output = []any{map[string]any{"type": "function_call", "id": fmt.Sprint("out-", count), "call_id": fmt.Sprint("call-", count), "name": "structured_output", "arguments": string(args)}}
 		} else {
 			text := "A verified proactive update."
 			if mainCalls.Add(1) == 1 {
@@ -152,8 +157,8 @@ func TestDockerProactiveQuietTimedNotifyAndRecovery(t *testing.T) {
 	call("PUT", "/v1/settings/proactive", `{"enabled":true}`, 200)
 	wait(func() bool { return status().LastCompletedAt != 0 })
 	first := status()
-	if first.NextCheckAt <= first.LastCompletedAt || first.NextCheckReason == "" {
-		t.Fatalf("AI did not choose a future check: %+v", first)
+	if first.NextRunAt <= first.LastCompletedAt || first.NextRunPurpose == "" {
+		t.Fatalf("AI did not arrange future progress: %+v", first)
 	}
 	if bytes.Contains(call("GET", transcriptPath, "", 200), []byte("A verified proactive update.")) {
 		t.Fatal("quiet result notified the main chat")
@@ -181,7 +186,7 @@ func TestDockerProactiveQuietTimedNotifyAndRecovery(t *testing.T) {
 	if err != nil || artifact.Header.AgentPreset != proactive.PresetID || artifact.Header.ParentSession != "" {
 		t.Fatalf("background journal=%+v err=%v", artifact.Header, err)
 	}
-	if results := proactive.CommittedResults(artifact.Events); len(results) != 2 {
+	if results := proactive.CompletedTurns(artifact.Events); len(results) != 2 {
 		t.Fatalf("background committed %d results", len(results))
 	}
 	var partial, unavailable bool
@@ -210,14 +215,14 @@ func TestDockerProactiveQuietTimedNotifyAndRecovery(t *testing.T) {
 		}
 	}
 	if summaryCalls.Load() != 2 || !partial || !unavailable {
-		t.Fatalf("partial/failed summaries did not reach running research: calls=%d partial=%t unavailable=%t", summaryCalls.Load(), partial, unavailable)
+		t.Fatalf("partial/failed summaries did not reach background work: calls=%d partial=%t unavailable=%t", summaryCalls.Load(), partial, unavailable)
 	}
 	if err := manager.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
 	call("POST", "/v1/host/start", `{}`, 200)
 	last := status()
-	if !last.Enabled || last.NextCheckAt == 0 || calls.Load() != 2 {
+	if !last.Enabled || last.NextRunAt == 0 || calls.Load() != 5 {
 		t.Fatalf("restart lost timer or replayed an old run: %+v calls=%d", last, calls.Load())
 	}
 	call("PUT", proactive.SettingsPath, `{"enabled":false}`, 200)

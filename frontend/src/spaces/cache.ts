@@ -1,7 +1,7 @@
 import type { SpaceMediaTransport } from './media.ts'
 import { spacePath, type SpaceRequest, type SpaceRow } from './bridge.ts'
 
-export type SpaceData = { value: Record<string, unknown>; updatedAt: string }
+export type SpaceData = { revision?: number; value: Record<string, unknown>; updatedAt: string }
 export type SpaceView = { space: SpaceRow; html: string; data: SpaceData; state: Record<string, unknown> }
 export type StoredSpace = { view: SpaceView; shows: Record<string, number>; fetchedAt?: number }
 export type SpaceStorage = { read(id: string): Promise<StoredSpace | undefined>; write(id: string, value: StoredSpace): Promise<void>; remove(id: string): Promise<void> }

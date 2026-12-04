@@ -7,20 +7,21 @@ import (
 	sessionformat "go-bot/harness/session"
 )
 
-// CommittedResults folds existing v4 facts only. An assistant's advertised
+// legacyResultProjection reads only the pre-upgrade structured result contract.
+// It folds existing v4 facts only. An assistant's advertised
 // arguments, an unsuccessful tool/result, or an interrupted turn is not a
 // completed proactive decision. No extra result or notification log is needed.
-type resultProjection struct {
+type legacyResultProjection struct {
 	turn      uint64
-	candidate *Result
-	intents   map[string]Result
+	candidate *LegacyResult
+	intents   map[string]LegacyResult
 	results   []Completed
 }
 
-func newResultProjection() resultProjection {
-	return resultProjection{intents: make(map[string]Result)}
+func newLegacyResultProjection() legacyResultProjection {
+	return legacyResultProjection{intents: make(map[string]LegacyResult)}
 }
-func nextResult(state resultProjection, event sessionformat.Event) (resultProjection, error) {
+func nextLegacyResult(state legacyResultProjection, event sessionformat.Event) (legacyResultProjection, error) {
 	switch event.Type {
 	case "turn/start":
 		var data struct{ Turn uint64 }
@@ -39,7 +40,7 @@ func nextResult(state resultProjection, event sessionformat.Event) (resultProjec
 		if json.Unmarshal(event.Data, &data) != nil || state.turn == 0 || data.Turn != state.turn || data.Name != "structured_output" {
 			return state, nil
 		}
-		if result, err := DecodeResult(json.RawMessage(data.Arguments), time.UnixMilli(event.Time)); err == nil {
+		if result, err := DecodeLegacyResult(json.RawMessage(data.Arguments), time.UnixMilli(event.Time)); err == nil {
 			state.intents[data.CallID] = result
 		}
 	case "tool/result":
@@ -64,29 +65,25 @@ func nextResult(state resultProjection, event sessionformat.Event) (resultProjec
 			Reason struct{ Kind string } `json:"reason"`
 		}
 		if json.Unmarshal(event.Data, &data) == nil && data.Turn == state.turn && state.turn != 0 && data.Reason.Kind == "completed" && state.candidate != nil {
-			state.results = append(state.results, Completed{Turn: state.turn, CompletedAt: event.Time, Result: *state.candidate})
+			state.results = append(state.results, Completed{Turn: state.turn, CompletedAt: event.Time, LegacyResult: *state.candidate})
 		}
 		state.turn, state.candidate = 0, nil
 		clear(state.intents)
 	}
 	return state, nil
 }
-func CommittedResults(events []sessionformat.Event) []Completed {
-	state := newResultProjection()
+func CommittedLegacyResults(events []sessionformat.Event) []Completed {
+	state := newLegacyResultProjection()
 	for _, event := range events {
-		state, _ = nextResult(state, event)
+		state, _ = nextLegacyResult(state, event)
 	}
 	return state.results
 }
 
-var resultDefinition = sessionformat.ProjectionDefinition[resultProjection]{Key: "proactiveResults", Version: 1, Init: func(sessionformat.Header, uint64) resultProjection { return newResultProjection() }, Apply: nextResult}
+var legacyResultDefinition = sessionformat.ProjectionDefinition[legacyResultProjection]{Key: "proactiveResults", Version: 1, Init: func(sessionformat.Header, uint64) legacyResultProjection { return newLegacyResultProjection() }, Apply: nextLegacyResult}
 
-func RegisterResultProjection(s *sessionformat.LiveSession) error {
-	_, err := sessionformat.RegisterProjection(s, &resultDefinition)
-	return err
-}
-func SessionResult(s *sessionformat.LiveSession, turn uint64) (Completed, bool, error) {
-	h, err := sessionformat.RegisterProjection(s, &resultDefinition)
+func SessionLegacyResult(s *sessionformat.LiveSession, turn uint64) (Completed, bool, error) {
+	h, err := sessionformat.RegisterProjection(s, &legacyResultDefinition)
 	if err != nil {
 		return Completed{}, false, err
 	}
@@ -94,15 +91,15 @@ func SessionResult(s *sessionformat.LiveSession, turn uint64) (Completed, bool, 
 		value Completed
 		found bool
 	}
-	value, err := sessionformat.ReadProjection(h, sessionformat.DurableCut, func(state resultProjection) selected {
+	value, err := sessionformat.ReadProjection(h, sessionformat.DurableCut, func(state legacyResultProjection) selected {
 		for i := len(state.results) - 1; i >= 0; i-- {
 			result := state.results[i]
 			if turn == 0 || result.Turn == turn {
-				if result.Result.Notify != nil {
-					notify := *result.Result.Notify
-					notify.Evidence = make([]Evidence, len(result.Result.Notify.Evidence))
-					copy(notify.Evidence, result.Result.Notify.Evidence)
-					result.Result.Notify = &notify
+				if result.LegacyResult.Notify != nil {
+					notify := *result.LegacyResult.Notify
+					notify.Evidence = make([]LegacyEvidence, len(result.LegacyResult.Notify.Evidence))
+					copy(notify.Evidence, result.LegacyResult.Notify.Evidence)
+					result.LegacyResult.Notify = &notify
 				}
 				return selected{result, true}
 			}
@@ -110,4 +107,32 @@ func SessionResult(s *sessionformat.LiveSession, turn uint64) (Completed, bool, 
 		return selected{}
 	})
 	return value.value, value.found, err
+}
+
+// CompletedTurns includes ordinary completions as well as pre-migration results.
+// It reads only durable journal events and never interprets final prose as actions.
+func CompletedTurns(events []sessionformat.Event) []Completed {
+	legacy := map[uint64]Completed{}
+	for _, item := range CommittedLegacyResults(events) {
+		legacy[item.Turn] = item
+	}
+	var completed []Completed
+	for _, event := range events {
+		if event.Type != "turn/end" {
+			continue
+		}
+		var end struct {
+			Turn   uint64
+			Reason struct{ Kind string }
+		}
+		if json.Unmarshal(event.Data, &end) != nil || end.Turn == 0 || end.Reason.Kind != "completed" {
+			continue
+		}
+		item := Completed{Turn: end.Turn, CompletedAt: event.Time}
+		if old, ok := legacy[end.Turn]; ok {
+			item = old
+		}
+		completed = append(completed, item)
+	}
+	return completed
 }

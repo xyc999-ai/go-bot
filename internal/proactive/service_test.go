@@ -41,14 +41,14 @@ func testHooks() Hooks {
 		Prepare: func(context.Context, State) error { return nil },
 		Collect: func(context.Context, State) error { return nil },
 		Execute: func(context.Context, State, WakeReason) (Completed, error) {
-			result, _ := DecodeResult(json.RawMessage(validResult), time.Time{})
-			return Completed{Turn: 1, CompletedAt: time.Now().UnixMilli(), Result: result}, nil
+			result, _ := DecodeLegacyResult(json.RawMessage(validResult), time.Time{})
+			return Completed{Turn: 1, CompletedAt: time.Now().UnixMilli(), LegacyResult: result}, nil
 		},
-		ReadResult: func(context.Context, State, uint64) (Completed, error) {
+		ReadLegacyResult: func(context.Context, State, uint64) (Completed, error) {
 			return Completed{}, errors.New("no pending result")
 		},
-		Deliver: func(context.Context, State, Completed, string) error {
-			return errors.New("quiet result must not deliver")
+		DeliverLegacyNotification: func(context.Context, State, Completed, string) error {
+			return errors.New("quiet result must not deliverLegacyNotification")
 		},
 	}
 }
@@ -92,7 +92,7 @@ func TestDisabledServiceDoesNotPrepareOrExecuteOnStartupOrChanges(t *testing.T) 
 }
 
 func TestAnyRunConsumesExistingChangesButKeepsLaterChanges(t *testing.T) {
-	for _, trigger := range []WakeReason{InitialWake, TimedWake, ChangeWake, RecoverWake, EnabledWake} {
+	for _, trigger := range []WakeReason{InitialWake, ProgressWake, ChangeWake, RecoverWake, EnabledWake} {
 		for _, newChange := range []string{"none", "during-collection", "after-collection"} {
 			t.Run(string(trigger)+"/"+newChange, func(t *testing.T) {
 				now := time.Date(2026, 11, 21, 10, 15, 0, 0, time.UTC)
@@ -137,8 +137,8 @@ func TestAnyRunConsumesExistingChangesButKeepsLaterChanges(t *testing.T) {
 				if newChange == "none" && state.LastChangeAt != lastChange {
 					t.Fatal("a run reset the quiet window without new information")
 				}
-				if newChange == "after-collection" && !state.ChangeEligibleAt().Equal(time.Date(2026, 11, 21, 10, 45, 0, 0, time.UTC)) {
-					t.Fatalf("latest run baseline was not used: %s", state.ChangeEligibleAt())
+				if newChange == "after-collection" && !state.ChangeWakeAt().Equal(time.Date(2026, 11, 21, 10, 45, 0, 0, time.UTC)) {
+					t.Fatalf("latest run baseline was not used: %s", state.ChangeWakeAt())
 				}
 			})
 		}
@@ -149,7 +149,7 @@ func TestReenableChecksImmediatelyButHostSyncAndRestartKeepAITimer(t *testing.T)
 	synctest.Test(t, func(t *testing.T) {
 		storage := &memoryStorage{}
 		past := time.Now().Add(-time.Minute).UnixMilli()
-		if err := storage.Save(State{SessionID: mainID, MainSessionID: mainID, NextCheck: &Check{At: time.Now().Add(time.Hour).Format(time.RFC3339), Reason: "Existing AI decision"}, LastRunStartedAt: past, LastCompletedAt: past, ResultTurn: 1}); err != nil {
+		if err := storage.Save(State{SessionID: mainID, MainSessionID: mainID, NextCheck: &LegacyCheck{At: time.Now().Add(time.Hour).Format(time.RFC3339), Reason: "Existing AI decision"}, LastRunStartedAt: past, LastCompletedAt: past, CompletedTurn: 1}); err != nil {
 			t.Fatal(err)
 		}
 		calls := 0
@@ -159,7 +159,7 @@ func TestReenableChecksImmediatelyButHostSyncAndRestartKeepAITimer(t *testing.T)
 				t.Fatalf("reenabling must provide its own wake: %s", reason)
 			}
 			calls++
-			return Completed{Turn: state.ResultTurn + 1, CompletedAt: time.Now().UnixMilli(), Result: Result{WorkSummary: "Rechecked after enable", NextCheck: Check{At: time.Now().Add(time.Hour).Format(time.RFC3339), Reason: "Updated AI decision"}}}, nil
+			return Completed{Turn: state.CompletedTurn + 1, CompletedAt: time.Now().UnixMilli(), LegacyResult: LegacyResult{WorkSummary: "Rechecked after enable", NextCheck: LegacyCheck{At: time.Now().Add(time.Hour).Format(time.RFC3339), Reason: "Updated AI decision"}}}, nil
 		}
 		start := func() (*Service, context.CancelFunc, <-chan error) {
 			service, err := NewService(storage, hooks)
@@ -226,7 +226,7 @@ func TestFailedCollectionDoesNotConsumeChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	service.hooks.Collect = func(context.Context, State) error { return errors.New("activity source unavailable") }
-	if err := service.runOnce(t.Context(), TimedWake); err == nil {
+	if err := service.runOnce(t.Context(), ProgressWake); err == nil {
 		t.Fatal("failed collection became a successful check")
 	}
 	if !service.Snapshot().PendingChange {
@@ -247,12 +247,12 @@ func TestServiceTimerRunsIndependentlyAndDoesNotReplayConsumedWindow(t *testing.
 					t.Fatalf("first reason=%s", reason)
 				}
 				next = start.Add(15 * time.Minute)
-			} else if calls == 2 && reason != TimedWake {
+			} else if calls == 2 && reason != ProgressWake {
 				t.Fatalf("AI timer did not beat the window: %s", reason)
 			} else if calls == 3 && reason != ChangeWake {
 				t.Fatalf("new information did not use its window: %s", reason)
 			}
-			return Completed{Turn: uint64(calls), CompletedAt: time.Now().UnixMilli(), Result: Result{WorkSummary: "Checked", NextCheck: Check{At: next.Format(time.RFC3339), Reason: "AI selected"}}}, nil
+			return Completed{Turn: uint64(calls), CompletedAt: time.Now().UnixMilli(), LegacyResult: LegacyResult{WorkSummary: "Checked", NextCheck: LegacyCheck{At: next.Format(time.RFC3339), Reason: "AI selected"}}}, nil
 		}
 		service, err := NewService(&memoryStorage{}, hooks)
 		if err != nil {
@@ -359,9 +359,9 @@ func TestPendingNotificationRecoversSameMessageIDAndQuietResultNeverDelivers(t *
 	if service.Snapshot().DeliveryMessageID != "" {
 		t.Fatal("quiet result manufactured a delivery")
 	}
-	result, _ := DecodeResult(json.RawMessage(validResult), time.Time{})
-	result.Notify = &Notification{Message: "Verified update", Evidence: []Evidence{}}
-	completed := Completed{Turn: 2, CompletedAt: time.Now().UnixMilli(), Result: result}
+	result, _ := DecodeLegacyResult(json.RawMessage(validResult), time.Time{})
+	result.Notify = &LegacyNotification{Message: "Verified update", Evidence: []LegacyEvidence{}}
+	completed := Completed{Turn: 2, CompletedAt: time.Now().UnixMilli(), LegacyResult: result}
 	if err := service.apply(completed); err != nil {
 		t.Fatal(err)
 	}
@@ -369,14 +369,14 @@ func TestPendingNotificationRecoversSameMessageIDAndQuietResultNeverDelivers(t *
 	if before.DeliveryMessageID == "" {
 		t.Fatal("notification has no recovery identity")
 	}
-	hooks.ReadResult = func(_ context.Context, state State, turn uint64) (Completed, error) {
+	hooks.ReadLegacyResult = func(_ context.Context, state State, turn uint64) (Completed, error) {
 		if turn != 2 || state.SessionID != before.SessionID {
 			t.Fatal("wrong background result reference")
 		}
 		return completed, nil
 	}
-	hooks.Deliver = func(_ context.Context, state State, got Completed, id string) error {
-		if id != before.DeliveryMessageID || state.MainSessionID != mainID || got.Result.Notify.Message != "Verified update" {
+	hooks.DeliverLegacyNotification = func(_ context.Context, state State, got Completed, id string) error {
+		if id != before.DeliveryMessageID || state.MainSessionID != mainID || got.LegacyResult.Notify.Message != "Verified update" {
 			t.Fatal("delivery reference changed across restart")
 		}
 		return nil
@@ -388,11 +388,11 @@ func TestPendingNotificationRecoversSameMessageIDAndQuietResultNeverDelivers(t *
 	if err := restored.Configure(true, mainID); err != nil {
 		t.Fatal(err)
 	}
-	if err := restored.deliver(t.Context()); err != nil {
+	if err := restored.deliverLegacyNotification(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	after, err := store.Load()
-	if err != nil || after.DeliveryMessageID != "" || after.ResultTurn != 2 || after.NextCheck == nil {
+	if err != nil || after.DeliveryMessageID != "" || after.CompletedTurn != 2 || len(after.Progress) != 1 {
 		t.Fatalf("restored projection=%+v error=%v", after, err)
 	}
 	if err := restored.apply(completed); err != nil || restored.Snapshot().DeliveryMessageID != "" {
@@ -404,9 +404,9 @@ func TestDisablingCancelsInFlightDeliveryWithoutCancellingItsDurableResult(t *te
 	synctest.Test(t, func(t *testing.T) {
 		calls := 0
 		hooks := testHooks()
-		completed := Completed{Turn: 1, CompletedAt: time.Now().UnixMilli(), Result: Result{WorkSummary: "Checked", NextCheck: Check{At: time.Now().Add(time.Hour).Format(time.RFC3339), Reason: "Next update"}, Notify: &Notification{Message: "Verified finding", Evidence: []Evidence{}}}}
-		hooks.ReadResult = func(context.Context, State, uint64) (Completed, error) { return completed, nil }
-		hooks.Deliver = func(ctx context.Context, _ State, _ Completed, _ string) error {
+		completed := Completed{Turn: 1, CompletedAt: time.Now().UnixMilli(), LegacyResult: LegacyResult{WorkSummary: "Checked", NextCheck: LegacyCheck{At: time.Now().Add(time.Hour).Format(time.RFC3339), Reason: "Next update"}, Notify: &LegacyNotification{Message: "Verified finding", Evidence: []LegacyEvidence{}}}}
+		hooks.ReadLegacyResult = func(context.Context, State, uint64) (Completed, error) { return completed, nil }
+		hooks.DeliverLegacyNotification = func(ctx context.Context, _ State, _ Completed, _ string) error {
 			calls++
 			if calls == 1 {
 				<-ctx.Done()
