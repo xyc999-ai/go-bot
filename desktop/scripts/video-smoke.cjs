@@ -49,6 +49,11 @@ async function run() {
     await card.getByRole('button', { name: 'Mute video', exact: true }).click()
     assert.ok(await video.evaluate(v => v.muted))
     await card.getByRole('slider', { name: 'Video progress' }).fill('2')
+    // Media seeking completes asynchronously, including when playback is paused.
+    await page.waitForFunction(() => {
+      const v = document.querySelector('video')
+      return v && !v.seeking && Math.abs(v.currentTime - 2) < .3
+    })
     assert.ok(await video.evaluate(v => Math.abs(v.currentTime - 2) < .3))
     await card.getByRole('button', { name: 'Expand video', exact: true }).click()
     await card.locator('dialog.is-fullscreen').waitFor()
