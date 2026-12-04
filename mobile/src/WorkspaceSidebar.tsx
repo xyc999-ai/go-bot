@@ -65,7 +65,7 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
     const current = epoch.current
     try {
       const result = await api.request<SpaceRow[]>('/v1/spaces')
-      if (current === epoch.current) { setSpaces(result.filter(row => !spaceCache.isDeleted(row.id) && !row.hidden && !row.archived && row.visibleNow !== false)); setSpacesError(false) }
+      if (current === epoch.current) { setSpaces(result.filter(row => !spaceCache.isDeleted(row.id))); setSpacesError(false) }
     } catch { if (current === epoch.current) setSpacesError(true) }
     finally { if (current === epoch.current) setSpacesLoading(false) }
   }

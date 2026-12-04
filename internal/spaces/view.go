@@ -20,9 +20,6 @@ func (s *Store) View(ctx context.Context, id string) (View, error) {
 	if err != nil {
 		return v, err
 	}
-	if metadata.Archived {
-		return v, nil
-	}
 	v.Data, err = s.ReadData(ctx, id)
 	if err != nil {
 		return v, err

@@ -3,7 +3,6 @@ package spaces
 import (
 	"bytes"
 	"encoding/json"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -132,13 +131,7 @@ func TestApplicationPublicationRejectsEscapesAndPreservesCurrent(t *testing.T) {
 	if err != nil || !strings.Contains(app.HTML, "Keep") {
 		t.Fatal("failed publication changed app", err)
 	}
-	v.Archived = true
-	s.Update(ctx, v)
-	w := httptest.NewRecorder()
-	s.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/v1/spaces/"+v.ID+"/app/test/index.html", nil))
-	if w.Code != 404 {
-		t.Fatal("archived app readable", w.Code)
-	}
+
 }
 
 func TestApplicationPublicationDoesNotWriteApplicationMetadataToSQLite(t *testing.T) {

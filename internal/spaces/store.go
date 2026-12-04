@@ -24,7 +24,6 @@ var ErrNotFound = errors.New("space_not_found")
 const MaxData = 2 << 20
 
 type Space struct {
-	VisibleNow  bool   `json:"visibleNow"`
 	Version     int64  `json:"-"`
 	ID          string `json:"id"`
 	Title       string `json:"title"`
@@ -32,8 +31,6 @@ type Space struct {
 	ProjectPath string `json:"projectPath"`
 	Published   bool   `json:"published"`
 	Pinned      bool   `json:"pinned"`
-	Hidden      bool   `json:"hidden"`
-	Archived    bool   `json:"archived"`
 	UpdatedAt   string `json:"updatedAt"`
 }
 type Data struct {
@@ -64,7 +61,7 @@ func Open(path, projects string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	// A rollback journal supports mounted storage without depending on WAL shared memory.
 	_, err = db.Exec(`PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;
- CREATE TABLE IF NOT EXISTS spaces(id TEXT PRIMARY KEY, title TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'other', version INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 1, hidden INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS spaces(id TEXT PRIMARY KEY, title TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'other', version INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS data(space_id TEXT PRIMARY KEY REFERENCES spaces(id), revision INTEGER NOT NULL, value BLOB NOT NULL, updated_at TEXT NOT NULL);`)
 	if err != nil {
 		db.Close()
@@ -102,14 +99,14 @@ func now() string            { return time.Now().UTC().Format(timestampLayout) }
 func validID(id string) bool { return uuid.Validate(id) == nil }
 func scan(row interface{ Scan(...any) error }) (Space, error) {
 	var v Space
-	err := row.Scan(&v.ID, &v.Title, &v.Type, &v.Version, &v.Pinned, &v.Hidden, &v.Archived, &v.UpdatedAt)
+	err := row.Scan(&v.ID, &v.Title, &v.Type, &v.Version, &v.Pinned, &v.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
 	return v, err
 }
 
-const columns = "id,title,type,version,pinned,hidden,archived,updated_at"
+const columns = "id,title,type,version,pinned,updated_at"
 
 func normalizeType(value string) string {
 	switch value {
@@ -126,7 +123,6 @@ func (s *Store) Get(ctx context.Context, id string) (Space, error) {
 	}
 	v, e := scan(s.db.QueryRowContext(ctx, "SELECT "+columns+" FROM spaces WHERE id=?", id))
 	if e == nil {
-		v.VisibleNow = s.Visible(ctx, id, time.Now())
 		s.applicationMetadata(&v)
 	}
 	return v, e
@@ -151,7 +147,6 @@ func (s *Store) List(ctx context.Context) ([]Space, error) {
 		return nil, err
 	}
 	for i := range result {
-		result[i].VisibleNow = s.Visible(ctx, result[i].ID, time.Now())
 		s.applicationMetadata(&result[i])
 	}
 	return result, nil
@@ -194,7 +189,7 @@ func (s *Store) Update(ctx context.Context, v Space) (Space, error) {
 	if !validID(v.ID) || v.Title == "" || len(v.Title) > 200 {
 		return v, ErrInvalid
 	}
-	res, err := s.db.ExecContext(ctx, "UPDATE spaces SET title=?,type=?,pinned=?,hidden=?,archived=?,updated_at=?,version=version+1 WHERE id=?", v.Title, v.Type, v.Pinned, v.Hidden, v.Archived, now(), v.ID)
+	res, err := s.db.ExecContext(ctx, "UPDATE spaces SET title=?,type=?,pinned=?,updated_at=?,version=version+1 WHERE id=?", v.Title, v.Type, v.Pinned, now(), v.ID)
 	if err != nil {
 		return v, err
 	}
@@ -207,7 +202,7 @@ func (s *Store) Update(ctx context.Context, v Space) (Space, error) {
 func (s *Store) ReadData(ctx context.Context, id string) (Data, error) {
 	var d Data
 	var raw []byte
-	err := s.db.QueryRowContext(ctx, "SELECT revision,value,updated_at FROM data WHERE space_id=? AND EXISTS(SELECT 1 FROM spaces WHERE id=? AND archived=0)", id, id).Scan(&d.Revision, &raw, &d.UpdatedAt)
+	err := s.db.QueryRowContext(ctx, "SELECT revision,value,updated_at FROM data WHERE space_id=?", id).Scan(&d.Revision, &raw, &d.UpdatedAt)
 	if err == nil {
 		d.Value, err = decompressJSON(raw, MaxData)
 	}
@@ -226,7 +221,7 @@ func (s *Store) WriteData(ctx context.Context, id string, d Data) (Data, error) 
 		return Data{}, err
 	}
 	d.UpdatedAt = now()
-	err = s.db.QueryRowContext(ctx, "UPDATE data SET revision=revision+1,value=?,updated_at=? WHERE space_id=? AND EXISTS(SELECT 1 FROM spaces WHERE id=? AND archived=0) RETURNING revision,updated_at", packed, d.UpdatedAt, id, id).Scan(&d.Revision, &d.UpdatedAt)
+	err = s.db.QueryRowContext(ctx, "UPDATE data SET revision=revision+1,value=?,updated_at=? WHERE space_id=? RETURNING revision,updated_at", packed, d.UpdatedAt, id).Scan(&d.Revision, &d.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Data{}, ErrNotFound
 	}

@@ -35,13 +35,4 @@ func TestClientViewContainsRenderedUIAndJSONWithoutSource(t *testing.T) {
 	if view.Space.Title != "My trip" || view.HTML == "" || string(view.Data.Value) != `{"note":"Passport"}` {
 		t.Fatal("client payload incomplete")
 	}
-	v, _ = s.Get(t.Context(), v.ID)
-	v.Archived = true
-	if _, e = s.Update(t.Context(), v); e != nil {
-		t.Fatal(e)
-	}
-	view = get()
-	if !view.Space.Archived || view.HTML != "" || string(view.Data.Value) != "{}" {
-		t.Fatal("archived cache must clear executable content and data")
-	}
 }

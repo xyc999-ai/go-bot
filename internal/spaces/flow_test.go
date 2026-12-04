@@ -1,10 +1,8 @@
 package spaces
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
-	"time"
 )
 
 func object(raw string) map[string]json.RawMessage {
@@ -36,17 +34,5 @@ func TestJSONReplacement(t *testing.T) {
 	got, _ := s.ReadData(ctx, v.ID)
 	if string(got.Value) != "{}" {
 		t.Fatal("empty object did not clear data")
-	}
-}
-func TestVisibilityIsNotRefresh(t *testing.T) {
-	ctx := context.Background()
-	s, _ := testStore(t)
-	v, _ := s.Create(ctx, "Trip", "")
-	_, e := s.SetVisibility(ctx, v.ID, Visibility{Zone: "Asia/Shanghai", Weekdays: []int{1}, StartHour: 9, EndHour: 18})
-	if e != nil {
-		t.Fatal(e)
-	}
-	if !s.Visible(ctx, v.ID, time.Date(2026, 11, 30, 2, 0, 0, 0, time.UTC)) || s.Visible(ctx, v.ID, time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC)) {
-		t.Fatal("timezone/weekday visibility mismatch")
 	}
 }

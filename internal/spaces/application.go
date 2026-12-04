@@ -50,9 +50,6 @@ func (s *Store) PublishFiles(ctx context.Context, id, workspace, output string) 
 	if err != nil {
 		return v, err
 	}
-	if v.Archived {
-		return v, ErrConflict
-	}
 	return s.publishFiles(ctx, v, workspace, output)
 }
 
@@ -208,12 +205,9 @@ func copyApplication(ctx context.Context, source *os.Root, target string) error 
 	})
 }
 func (s *Store) Application(ctx context.Context, id string) (Application, error) {
-	v, err := s.Get(ctx, id)
+	_, err := s.Get(ctx, id)
 	if err != nil {
 		return Application{}, err
-	}
-	if v.Archived {
-		return Application{}, ErrNotFound
 	}
 	s.appMu.RLock()
 	defer s.appMu.RUnlock()
@@ -266,8 +260,8 @@ func (s *Store) applicationRoutes(mux *http.ServeMux) {
 }
 func (s *Store) serveApplicationFile(w http.ResponseWriter, r *http.Request) {
 	id, name := r.PathValue("id"), r.PathValue("file")
-	v, err := s.Get(r.Context(), id)
-	if err != nil || v.Archived || !fs.ValidPath(name) || strings.Contains(name, "\\") {
+	_, err := s.Get(r.Context(), id)
+	if err != nil || !fs.ValidPath(name) || strings.Contains(name, "\\") {
 		http.NotFound(w, r)
 		return
 	}
