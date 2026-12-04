@@ -456,7 +456,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
       </div>
       {settingsPage && <main className={'model-settings' + (settingsPage === 'tasks' ? ' tasks-workspace' : '')} inert={(drawerOpen && small) || filesOverlay}>
         {settingsPage !== 'spaces' && <WorkspaceHeader title={ settingsPage === 'tasks' ? 'Tasks' : settingsPage === 'plugins' ? 'Plugin market' : 'Settings'} actions={headerActions} />}
-        {settingsPage === 'spaces' ? <Spaces headerActions={headerActions} onCreate={() => choose(mainSessionId)} selectedId={spaceId} onSelect={showSpaces} request={spaceRequest} t={t} /> : settingsPage === 'tasks' ? <Tasks userId={userId} cache={transcriptCache} onChat={id => choose(id)} /> : <div className={settingsPage === 'plugins' ? 'model-settings-panel plugin-settings-panel page-enter' : 'model-settings-panel page-enter'}>
+        {settingsPage === 'spaces' ? <Spaces userId={userId} language={language} headerActions={headerActions} onCreate={() => choose(mainSessionId)} selectedId={spaceId} onSelect={showSpaces} request={spaceRequest} t={t} /> : settingsPage === 'tasks' ? <Tasks userId={userId} cache={transcriptCache} onChat={id => choose(id)} /> : <div className={settingsPage === 'plugins' ? 'model-settings-panel plugin-settings-panel page-enter' : 'model-settings-panel page-enter'}>
           <header className="settings-header">
             <div className="settings-header-actions">
               <button type="button" className="settings-back" onClick={closeSettings}><ArrowLeft size={17} /> {t(settingsPage === 'plugins' && selectedPlugin ? 'Plugin market' : 'Back to chats')}</button>

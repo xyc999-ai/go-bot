@@ -51,6 +51,12 @@ func (s *Store) PublishFiles(ctx context.Context, id, workspace, output string) 
 	if v.Archived {
 		return v, ErrConflict
 	}
+	return s.publishFiles(ctx, v, workspace, output)
+}
+
+func (s *Store) publishFiles(ctx context.Context, v Space, workspace, output string) (Space, error) {
+	id := v.ID
+	var err error
 	if filepath.IsAbs(output) {
 		output, err = filepath.Rel(workspace, output)
 		if err != nil {
@@ -174,7 +180,7 @@ func copyApplication(ctx context.Context, source *os.Root, target string) error 
 		if bytes > MaxApplicationBytes || count > MaxApplicationFiles {
 			return fmt.Errorf("application exceeds %d bytes or %d files", MaxApplicationBytes, MaxApplicationFiles)
 		}
-		out, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		out, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600|info.Mode().Perm()&0111)
 		if err != nil {
 			return err
 		}

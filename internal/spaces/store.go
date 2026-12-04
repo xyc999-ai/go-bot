@@ -161,6 +161,10 @@ func (s *Store) Create(ctx context.Context, title, spaceType string) (Space, err
 		return Space{}, ErrInvalid
 	}
 	v := Space{ID: uuid.NewString(), Title: title, Type: normalizeType(spaceType), Pinned: true, UpdatedAt: now()}
+	return s.create(ctx, v)
+}
+
+func (s *Store) create(ctx context.Context, v Space) (Space, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return v, err

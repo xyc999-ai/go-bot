@@ -111,7 +111,7 @@ func (m *Manager) HandlerWithWeb(web WebOptions) http.Handler {
 
 		// Native media elements cannot set X-User-ID. Keep query routing
 		// confined to inline session-file reads; it is not an API-wide login.
-		if isInlineSessionFile(r) || isInlineSpaceFile(r) {
+		if isInlineSessionFile(r) || isInlineSpaceFile(r) || isSpaceMarketAsset(r) {
 			queryID := r.URL.Query().Get("userId")
 			if id != "" && queryID != "" && id != queryID {
 				httpError(w, http.StatusBadRequest, "conflicting user identifiers")

@@ -12,6 +12,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { Languages, Link2, MessageCircle, UserRound } from 'lucide-react-native'
 import { Controller, normalizeProfile, type Profile } from './src/api'
 import { Chat } from './src/Chat'
+import { SpaceMarket } from './src/SpaceMarket'
 import { Spaces } from './src/Spaces'
 import { WorkspaceSidebar } from './src/WorkspaceSidebar'
 import { WorkspaceMenuButton } from './src/WorkspaceMenuButton'
@@ -139,6 +140,7 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
   const reduced = useReducedMotion()
   const [tab, setTab] = useState<Tab>('chat')
   const [spaceId, setSpaceId] = useState<string>()
+  const [spaceMarketOpen, setSpaceMarketOpen] = useState(false)
   const compactSpace = !!spaceId && tab === 'chat' && width > height
   const [gestureBlocks, setGestureBlocks] = useState(0)
   const blockWorkspaceGestures = useCallback((change: number) => setGestureBlocks(value => Math.max(0, value + change)), [])
@@ -223,8 +225,8 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
 
   return <WorkspaceGestureBlockContext.Provider value={blockWorkspaceGestures}><SpaceCacheContext.Provider value={spaceCache}><KeyboardAvoidingView {...panHandlers} style={[styles.app, { overflow: 'hidden', backgroundColor: '#fafafa' }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <Animated.View collapsable={false} pointerEvents={navigationOpen ? 'auto' : 'none'} accessibilityElementsHidden={!navigationVisible} importantForAccessibility={navigationVisible ? 'auto' : 'no-hide-descendants'} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: sidebarWidth, opacity: navigationMotion, transform: [{ translateX: navigationMotion.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) }] }}>
-      <WorkspaceSidebar api={api} cache={transcriptCache} active={navigationOpen} selectedChat={session} selectedSpace={spaceId} topInset={inset.top} bottomInset={inset.bottom}
-        close={closeNavigation} onChat={id => { setSpaceId(undefined); setSession(id) }} onSpace={id => { setSpaceId(id); void spaceCache.refresh(id).catch(() => {}) }} onModelSettings={openModelSettings} />
+      <WorkspaceSidebar api={api} cache={transcriptCache} active={navigationOpen} selectedChat={session} selectedSpace={spaceId} selectedMarket={spaceMarketOpen} topInset={inset.top} bottomInset={inset.bottom}
+        close={closeNavigation} onMarket={() => { setSpaceId(undefined); setSpaceMarketOpen(true) }} onChat={id => { setSpaceMarketOpen(false); setSpaceId(undefined); setSession(id) }} onSpace={id => { setSpaceMarketOpen(false); setSpaceId(id); void spaceCache.refresh(id).catch(() => {}) }} onModelSettings={openModelSettings} />
     </Animated.View>
     <Animated.View style={{ flex: 1, backgroundColor: '#fff', borderTopLeftRadius: navigationVisible ? 24 : 0, borderBottomLeftRadius: navigationVisible ? 24 : 0,
       shadowColor: '#000', shadowOpacity: navigationVisible ? .09 : 0, shadowRadius: 24, shadowOffset: { width: -8, height: 0 }, elevation: navigationVisible ? 12 : 0,
@@ -232,15 +234,16 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
     <View style={{ flex: 1, borderTopLeftRadius: navigationVisible ? 24 : 0, borderBottomLeftRadius: navigationVisible ? 24 : 0, overflow: 'hidden' }}>
     <View collapsable={false} style={styles.pages} accessibilityElementsHidden={navigationVisible} importantForAccessibility={navigationVisible ? 'no-hide-descendants' : 'auto'}>
     <Animated.View style={{ flex: 1, flexDirection: 'row', width: width * 2, transform: [{ translateX: Animated.multiply(pagePosition, -width) }] }}>
-      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'chat' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'chat'} importantForAccessibility={tab === 'chat' ? 'auto' : 'no-hide-descendants'}><View style={{ flex: 1, display: spaceId ? 'none' : 'flex' }}><Chat onOpenSpace={setSpaceId} api={api} cache={transcriptCache} id={session ?? ''} active={tab === 'chat' && !spaceId && !navigationVisible} bottomInset={bottomInset} openPlugins={openPlugins}
+      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'chat' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'chat'} importantForAccessibility={tab === 'chat' ? 'auto' : 'no-hide-descendants'}><View style={{ flex: 1, display: spaceId || spaceMarketOpen ? 'none' : 'flex' }}><Chat onOpenSpace={setSpaceId} api={api} cache={transcriptCache} id={session ?? ''} active={tab === 'chat' && !spaceId && !spaceMarketOpen && !navigationVisible} bottomInset={bottomInset} openPlugins={openPlugins}
         preparation={preparation} retryPreparation={() => void prepare()} resolving={session === undefined} lookupError={lookupError} retryLookup={() => setLookupAttempt(value => value + 1)}
         selectSession={setSession} onUnavailable={unavailable} openModelSettings={openModelSettings} /></View>
+        {spaceMarketOpen && <SpaceMarket active={tab === 'chat' && !navigationVisible} bottomInset={bottomInset} onExit={() => setSpaceMarketOpen(false)} />}
         {spaceId && <Spaces api={api} active={tab === 'chat'} selectedId={spaceId} sidebar bottomInset={compactSpace ? Math.max(inset.bottom, 8) : bottomInset}
           onExit={() => setSpaceId(undefined)} />}
       </View>
       <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'me' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'me'} importantForAccessibility={tab === 'me' ? 'auto' : 'no-hide-descendants'}><Me api={api} cache={transcriptCache} active={tab === 'me'} page={mePage} onPageChange={setMePage}
         section={section} open={setSection} close={() => setSection(null)} exitAccount={exitAccount} bottomInset={bottomInset} leaveGuard={leaveGuard} backToChat={() => activate('chat')}
-        openChat={id => { setSpaceId(undefined); setSession(id); activate('chat'); setReturnToChat(false) }} returnToChat={returnToChat ? () => { activate('chat'); setReturnToChat(false) } : undefined} /></View>
+        openChat={id => { setSpaceMarketOpen(false); setSpaceId(undefined); setSession(id); activate('chat'); setReturnToChat(false) }} returnToChat={returnToChat ? () => { activate('chat'); setReturnToChat(false) } : undefined} /></View>
     </Animated.View>
     </View>
     {!keyboard && !compactSpace && <View accessibilityRole="tablist" accessibilityElementsHidden={navigationVisible} importantForAccessibility={navigationVisible ? 'no-hide-descendants' : 'auto'} style={[styles.navDock, { bottom: Math.max(inset.bottom, 12), width: barWidth }]}>

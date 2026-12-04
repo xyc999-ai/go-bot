@@ -1,4 +1,9 @@
 export const spaceChinese: Readonly<Record<string, string>> = {
+  'Space market': '空间市场', 'My spaces': '我的空间', 'Find an app. Make it yours.': '发现应用，添加到你的空间。',
+  'Search the Space market': '搜索空间市场', 'Categories': '分类', 'All': '全部', 'Travel': '旅行', 'Games': '游戏', 'Work': '工作', 'Dashboards': '看板', 'Shopping': '购物', 'Reading': '阅读', 'Finance': '财务', 'Health': '健康', 'Other': '其他',
+  'Install': '安装', 'Installed': '已安装', 'Downloading…': '下载中…', 'Installing…': '安装中…', 'Download size': '下载大小', 'Source': '源码', 'Maintainer': '维护者', 'License': '许可证',
+  'Could not load the Space market. Please retry.': '无法加载空间市场，请重试。', 'Could not start installation. Please retry.': '无法开始安装，请重试。', 'Space installation failed. Please retry.': '空间安装失败，请重试。',
+  'The Space catalog is temporarily unavailable. Your installed spaces are still available.': '空间市场暂时不可用，已安装的空间仍可正常使用。', 'More spaces are on the way.': '更多空间即将上线。',
   'Space': '空间', 'Open space: {title}': '打开空间：{title}', 'Preview unavailable': '预览暂不可用', 'Show space': '展示空间',
   'Search spaces': '搜索空间', 'No matching spaces.': '没有匹配的空间。',
   'A place for your everyday things': '把日常所需，放进空间', 'Create in chat': '在会话中创建',

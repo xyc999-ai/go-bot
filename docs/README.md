@@ -40,6 +40,7 @@ commands, use the guides above.
 | [Long-term memory](hermes-agent-memory-design.zh-CN.md) | Memory files, prompt integration and SQLite FTS5 recall |
 | [Memory runtime context](memory-runtime-context-plan.zh-CN.md) | Saved facts as runtime snapshots, fixed system guidance and preset controls |
 | [Schedules and workspaces](schedule-parity-plan.zh-CN.md) | Delivery, working directories and archival |
+| [Public Space market](public-spaces.zh-CN.md) | Public repository, Release CI, Host installation and cross-platform market |
 | [Spaces implementation](spaces-implementation.zh-CN.md) | Host data and APIs, React publishing, cross-platform containers and space-builder Skill |
 | [Space media](space-media-plan.zh-CN.md) | Application-owned files and separate SDK uploads |
 | [Space JSON storage](space-json-storage-plan.zh-CN.md) | One JSON document, whole saves, gzip storage and shared tool-output handling |

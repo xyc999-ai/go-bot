@@ -58,7 +58,18 @@ type Data struct {
 	WebSearch       Provider                           `json:"webSearch"`
 	ImageGeneration Provider                           `json:"imageGeneration"`
 	Plugins         plugin.Settings                    `json:"plugins"`
+	Spaces          map[string]SpaceInstallation       `json:"spaces,omitempty"`
 	Proactive       proactive.Settings                 `json:"proactive"`
+}
+
+// SpaceInstallation links a public application to an account's ordinary Space.
+// It describes the imported package, not a managed runtime version.
+type SpaceInstallation struct {
+	SpaceID     string `json:"spaceId"`
+	CatalogURL  string `json:"catalogUrl"`
+	PackageID   string `json:"packageId"`
+	PackageURL  string `json:"packageUrl"`
+	InstalledAt string `json:"installedAt"`
 }
 
 func New(userID string, plugins plugin.Settings) Data {

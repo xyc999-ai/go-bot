@@ -1,4 +1,5 @@
 import { useCachedSpace, useSpaceCache } from './cacheContext'
+import { SpaceMarket } from './SpaceMarket'
 import { SpaceDocument } from './SpaceDocument'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, Archive, BookOpen, Briefcase, Check, Ellipsis, Eye, EyeOff, HeartPulse, Layers2, LayoutDashboard, Map, MessageCircle, Pin, RefreshCw, Search, ShoppingCart, ChessKnight, Wallet } from 'lucide-react'
@@ -8,6 +9,8 @@ import './spaces.css'
 
 const spaceIcons = { book: BookOpen, cart: ShoppingCart, dashboard: LayoutDashboard, layers: Layers2, map: Map, chess: ChessKnight, briefcase: Briefcase, wallet: Wallet, heart: HeartPulse }
 type Props = {
+  userId: string
+  language: string
   request: SpaceRequest
   onCreate?: () => void
   headerActions?: ReactNode
@@ -15,7 +18,9 @@ type Props = {
   selectedId?: string
   onSelect: (id?: string) => void
 }
-export function Spaces({ request, onCreate, headerActions, t, selectedId: selected, onSelect: setSelected }: Props) {
+export function Spaces({ userId, language, request, onCreate, headerActions, t, selectedId: selected, onSelect: setSelected }: Props) {
+  const [market, setMarket] = useState(false)
+  useEffect(() => { if (selected) setMarket(false) }, [selected])
   const [rows, setRows] = useState<SpaceRow[]>([]), [error, setError] = useState(''), [all, setAll] = useState(false), [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false), [refresh, setRefresh] = useState(0), [loading, setLoading] = useState(true)
   const cache = useSpaceCache()
@@ -60,9 +65,10 @@ export function Spaces({ request, onCreate, headerActions, t, selectedId: select
     } catch { setError('Could not update. Please retry.') }
     finally { setBusy(false) }
   }
-  return <div className={'spaces-workspace' + (selected ? ' space-is-open' : '')}>
+  return <div className={'spaces-workspace' + (selected || market ? ' space-is-open' : '')}>
     <aside className="spaces-catalog" aria-label={t('Spaces')}>
       <div className="spaces-heading"><h2>{t('Spaces')}</h2><button type="button" className="icon-button" aria-label={t('Reload')} title={t('Reload')} onClick={() => { setRefresh(value => value + 1); if (selected) void cache.refresh(selected).catch(() => {}) }}><RefreshCw size={16} /></button></div>
+      <div className="spaces-market-nav"><button type="button" aria-pressed={!market} onClick={() => setMarket(false)}>{t('My spaces')}</button><button type="button" aria-pressed={market} onClick={() => { setSelected(undefined); setMarket(true) }}>{t('Space market')}</button></div>
       <label className="spaces-search"><Search size={15} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder={t('Search spaces')} aria-label={t('Search spaces')} /></label>
       <div className="spaces-list" aria-busy={loading}>
         {visible.map(row => {
@@ -79,6 +85,10 @@ export function Spaces({ request, onCreate, headerActions, t, selectedId: select
       <div className="spaces-catalog-footer"><button type="button" aria-pressed={all} onClick={() => setAll(value => !value)}><EyeOff size={15} /><span>{t('Show hidden and archived')}</span>{all && <Check size={14} />}</button></div>
     </aside>
     <section className="space-content" aria-label={chosen?.title || t('Spaces')}>
+      {market ? <>
+        <header className="space-toolbar space-market-toolbar"><button type="button" className="icon-button space-catalog-back" aria-label={t('Back')} onClick={() => setMarket(false)}><ArrowLeft size={18} /></button><div className="space-toolbar-title"><Layers2 size={17} /><strong>{t('Space market')}</strong></div>{headerActions}</header>
+        <SpaceMarket request={request} userId={userId} language={language} t={t} onInstalled={() => setRefresh(value => value + 1)} />
+      </> : <>
       <header className="space-toolbar">
         {chosen ? <>
           <button type="button" className="icon-button space-catalog-back" aria-label={t('Back')} onClick={() => setSelected(undefined)}><ArrowLeft size={18} /></button>
@@ -99,6 +109,7 @@ export function Spaces({ request, onCreate, headerActions, t, selectedId: select
           : chosen.published ? <SpaceFrame key={chosen.id + ':' + chosen.published} id={chosen.id} title={chosen.title} request={request} t={t} />
           : <p className="spaces-state-note">{t('This space is waiting for its first publication.')}</p>}
       </div> : <div className="spaces-welcome"><div className="spaces-welcome-mark"><Layers2 size={29} strokeWidth={1.2} /></div><h1>{t('A place for your everyday things')}</h1><p>{t('Choose a space, or ask Go Bot to create one in chat.')}</p>{onCreate && <button type="button" className="primary-button" onClick={onCreate}><MessageCircle size={16} />{t('Create in chat')}</button>}</div>}
+      </>}
     </section>
   </div>
 }

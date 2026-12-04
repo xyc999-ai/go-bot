@@ -10,6 +10,7 @@ when you want to ask a question or discuss an idea.
 | Contribution | Repository |
 | --- | --- |
 | Harness, Controller, Host, clients, plugin SDK/runtime and project documentation | [go-bot](https://github.com/xyc999-ai/go-bot) |
+| Public Space applications and their distribution releases | [go-bot-spaces](https://github.com/xyc999-ai/go-bot-spaces) |
 | New plugins, connectors, plugin-specific Skills, resources and fixes | [go-bot-plugins](https://github.com/xyc999-ai/go-bot-plugins) |
 
 Fork the relevant repository, create a topic branch from `main`, and open a pull

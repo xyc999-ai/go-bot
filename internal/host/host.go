@@ -39,6 +39,7 @@ import (
 	"go-bot/internal/modelsettings"
 	"go-bot/internal/plugins"
 	"go-bot/internal/proactive"
+	"go-bot/internal/spacemarket"
 	"go-bot/internal/spaces"
 	mcpconfig "go-bot/mcp"
 	"go-bot/plugin"
@@ -110,6 +111,9 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return fmt.Errorf("open spaces: %w", err)
 	}
 	defer spaceStore.Close()
+	spaceMarket := spacemarket.New(ctx, spaceStore, account, os.Getenv("GO_BOT_SPACE_CATALOG_URL"))
+	defer spaceMarket.Close()
+	go spaceMarket.Run()
 
 	if err := seedSpaceBuilder(dshHome, skills.UserAgentsHome); err != nil {
 		return err
@@ -479,6 +483,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}
 	}()
 	spaceHTTP := spaceStore.Handler()
+	spaceMarketHTTP := spaceMarket.Handler()
 	pluginHTTP := extensions.Handler()
 	mcpHTTP := mcpManager.Handler()
 	mux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -513,6 +518,10 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			w.WriteHeader(202)
 			cancel()
 		default:
+			if r.URL.Path == spacemarket.Path || strings.HasPrefix(r.URL.Path, spacemarket.Path+"/") {
+				spaceMarketHTTP.ServeHTTP(w, r)
+				return
+			}
 			if accountPlugins.servePluginAsset(w, r) {
 				return
 			}
