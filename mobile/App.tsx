@@ -140,6 +140,7 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
   const reduced = useReducedMotion()
   const [tab, setTab] = useState<Tab>('chat')
   const [spaceId, setSpaceId] = useState<string>()
+  useEffect(() => spaceCache.subscribe('@spaces', () => setSpaceId(current => current && spaceCache.isDeleted(current) ? undefined : current)), [spaceCache])
   const [spaceMarketOpen, setSpaceMarketOpen] = useState(false)
   const compactSpace = !!spaceId && tab === 'chat' && width > height
   const [gestureBlocks, setGestureBlocks] = useState(0)

@@ -42,6 +42,7 @@ type Data struct {
 	UpdatedAt string          `json:"updatedAt"`
 }
 type Store struct {
+	filesMu      sync.RWMutex // Serializes deletion with publication and upload commits.
 	appMu        sync.RWMutex
 	appRoot      string
 	projectsRoot string

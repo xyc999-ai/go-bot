@@ -24,6 +24,11 @@ export class MobileSpaceMedia implements SpaceMediaTransport {
     this.query = new URLSearchParams({ inline: '1', userId: api.profile.account }).toString()
     this.root = new Directory(Paths.cache, 'space-media', sha256(api.profile.server + '/' + api.profile.account))
   }
+  async remove(id: string) {
+    await Promise.allSettled([...this.flights.entries()].filter(([key]) => key.startsWith(id + '-')).map(([, flight]) => flight))
+    if (this.root.exists) for (const entry of this.root.list()) if (entry.name.startsWith(id + '-')) entry.delete()
+    if (this.viewer?.spaceId === id) { this.viewer = undefined; this.listeners.forEach(fn => fn()) }
+  }
   private t(key: string) { return this.translate?.(key) ?? key }
   baseURL(id: string) { return this.api.profile.server + '/v1/spaces/' + encodeURIComponent(id) + '/assets/' }
   url(id: string, key: string, variant = 'original') { return this.baseURL(id) + encodeURIComponent(key) + '/content?' + this.query + '&variant=' + variant }

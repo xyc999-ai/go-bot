@@ -1,4 +1,5 @@
 import { useSpaceCache, useCachedSpace } from '../../frontend/src/spaces/cacheContext'
+import { SpaceActionsSheet } from './SpaceActionsSheet'
 import { SpaceDocument } from './SpaceDocument'
 import { useEffect, useMemo, useState } from 'react'
 import { BackHandler, Keyboard, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native'
@@ -7,7 +8,7 @@ import { ArrowLeft, Ellipsis } from 'lucide-react-native'
 import type { Controller } from './api'
 import { Button, Hint, ink, Panel, type PageChrome } from './ui'
 import { useLocale } from './locale'
-import { spacePath, type SpaceRow } from '../../frontend/src/spaces/bridge'
+import type { SpaceRow } from '../../frontend/src/spaces/bridge'
 
 export function Spaces({
   api,
@@ -36,9 +37,9 @@ export function Spaces({
     [error, setError] = useState(''),
     [all, setAll] = useState(false),
     [version, setVersion] = useState(0)
-  const selected = selectedId ? cache.get(selectedId).view?.space ?? rows.find(row => row.id === selectedId) : localSelected
-  const [menu, setMenu] = useState(false)
-  useEffect(() => setMenu(false), [selected?.id])
+  const selected = selectedId && !cache.isDeleted(selectedId) ? cache.get(selectedId).view?.space ?? rows.find(row => row.id === selectedId) : localSelected && !cache.isDeleted(localSelected.id) ? localSelected : undefined
+  const [menu, setMenu] = useState<SpaceRow>()
+  useEffect(() => setMenu(undefined), [selected?.id])
   useEffect(() => {
     if (!active) return
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -56,6 +57,12 @@ export function Spaces({
     })
     return () => listener.remove()
   }, [active, selected?.id, onExit, sidebar])
+  useEffect(() => cache.subscribe('@spaces', () => {
+    setRows(items => items.filter(row => !cache.isDeleted(row.id)))
+    if (selectedId && cache.isDeleted(selectedId)) onExit()
+    if (localSelected && cache.isDeleted(localSelected.id)) setSelected(undefined)
+    setVersion(v => v + 1)
+  }), [cache, selectedId, localSelected, onExit])
   const request = cache.request
   useEffect(() => {
     if (!active) return
@@ -79,21 +86,6 @@ export function Spaces({
       clearInterval(timer)
     }
   }, [active, request, version])
-  async function update(row: SpaceRow, changes: Partial<SpaceRow>) {
-    try {
-      const next = await request<SpaceRow>(spacePath(row.id), {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...row, ...changes })
-      })
-      setRows((r) => r.map((v) => (v.id === next.id ? next : v)))
-      if (selected?.id === row.id) setSelected(next)
-      void cache.refresh(row.id).catch(() => {})
-      setVersion((v) => v + 1)
-    } catch {
-      setError('Could not update. Please retry.')
-    }
-  }
   return (
     <View style={{ flex: 1, paddingBottom: selected ? bottomInset : 0 }}>
       {selected ? (
@@ -106,19 +98,11 @@ export function Spaces({
                 <ArrowLeft size={22} color={ink} strokeWidth={1.65} />
               </Pressable>}
               <Text numberOfLines={1} style={{ flex: 1, color: ink, fontSize: 17, fontWeight: '500', letterSpacing: -.25 }}>{selected.title}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel={t('Space actions')} onPress={() => { setMenu(!menu) }}
+              <Pressable accessibilityRole="button" accessibilityLabel={t('Space actions')} onPress={() => setMenu(selected)}
                 style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed || menu ? '#ededed' : 'transparent' })}>
                 <Ellipsis size={23} color={ink} strokeWidth={1.7} />
               </Pressable>
             </View>
-            {menu && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 10 }}>
-              <Button label={t(selected.pinned ? 'Unpin' : 'Pin')} onPress={() => void update(selected, { pinned: !selected.pinned })} />
-              <Button label={t(selected.hidden ? 'Show' : 'Hide')} onPress={() => void update(selected, { hidden: !selected.hidden })} />
-              <Button
-                label={t(selected.archived ? 'Restore' : 'Archive')}
-                onPress={() => void update(selected, { archived: !selected.archived })}
-              />
-            </View>}
             <Hint error>{t(error)}</Hint>
           </View>
           {selected.archived ? (
@@ -148,9 +132,9 @@ export function Spaces({
             <Hint error>{t(error)}</Hint>
             {!rows.length && <Hint>{t('No spaces yet.')}</Hint>}
             {rows
-              .filter((r) => all || (!r.archived && !r.hidden && r.visibleNow !== false))
+              .filter((r) => !cache.isDeleted(r.id) && (all || (!r.archived && !r.hidden && r.visibleNow !== false)))
               .map((row) => (
-                <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.title} onPress={() => { setSelected(row); void cache.refresh(row.id).catch(() => {}) }}>
+                <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.title} onLongPress={() => setMenu(row)} onPress={() => { setSelected(row); void cache.refresh(row.id).catch(() => {}) }}>
                   <Panel>
                     <Text style={{ color: ink, fontSize: 18 }}>
                       {row.pinned ? '★ ' : ''}
@@ -163,6 +147,7 @@ export function Spaces({
           </View>
         </ScrollView>
       )}
+      {menu && <SpaceActionsSheet space={menu} onClose={() => setMenu(undefined)} onUpdated={() => setVersion(v => v + 1)} />}
     </View>
   )
 }

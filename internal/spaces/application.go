@@ -44,6 +44,8 @@ func (s *Store) applicationMetadata(v *Space) {
 // PublishFiles accepts an already-built static application. It neither compiles
 // code nor installs packages, and it never imports its files as SDK uploads.
 func (s *Store) PublishFiles(ctx context.Context, id, workspace, output string) (Space, error) {
+	s.filesMu.RLock()
+	defer s.filesMu.RUnlock()
 	v, err := s.Get(ctx, id)
 	if err != nil {
 		return v, err

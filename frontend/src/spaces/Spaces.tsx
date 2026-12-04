@@ -1,8 +1,9 @@
 import { useCachedSpace, useSpaceCache } from './cacheContext'
+import { DeleteSpaceDialog } from './DeleteSpaceDialog'
 import { SpaceMarket } from './SpaceMarket'
 import { SpaceDocument } from './SpaceDocument'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, Archive, BookOpen, Briefcase, Check, Ellipsis, Eye, EyeOff, HeartPulse, Layers2, LayoutDashboard, Map, MessageCircle, Pin, RefreshCw, Search, ShoppingCart, ChessKnight, Wallet } from 'lucide-react'
+import { ArrowLeft, Archive, BookOpen, Briefcase, Check, Ellipsis, Eye, EyeOff, HeartPulse, Layers2, LayoutDashboard, Map, MessageCircle, Pin, RefreshCw, Search, ShoppingCart, ChessKnight, Wallet, Trash2 } from 'lucide-react'
 import { spacePath, type SpaceRequest, type SpaceRow } from './bridge'
 import { spaceIconName } from './icons'
 import './spaces.css'
@@ -19,6 +20,9 @@ type Props = {
   onSelect: (id?: string) => void
 }
 export function Spaces({ userId, language, request, onCreate, headerActions, t, selectedId: selected, onSelect: setSelected }: Props) {
+  const [deleting, setDeleting] = useState<SpaceRow>(), [deleteError, setDeleteError] = useState('')
+  const [rowMenu, setRowMenu] = useState<{ row: SpaceRow; left: number; top: number }>()
+  const rowMenuRef = useRef<HTMLDivElement>(null)
   const [market, setMarket] = useState(false)
   useEffect(() => { if (selected) setMarket(false) }, [selected])
   const [rows, setRows] = useState<SpaceRow[]>([]), [error, setError] = useState(''), [all, setAll] = useState(false), [query, setQuery] = useState('')
@@ -31,6 +35,11 @@ export function Spaces({ userId, language, request, onCreate, headerActions, t, 
     void cache.ensure(selected).catch(() => {})
     return unsubscribe
   }, [cache, selected])
+  useEffect(() => cache.subscribe('@spaces', () => {
+    setRows(items => items.filter(row => !cache.isDeleted(row.id)))
+    if (selected && cache.isDeleted(selected)) setSelected(undefined)
+    setRefresh(value => value + 1)
+  }), [cache, selected, setSelected])
   const actions = useRef<HTMLDetailsElement>(null)
   useEffect(() => { if (actions.current) actions.current.open = false }, [selected])
   useEffect(() => {
@@ -47,12 +56,14 @@ export function Spaces({ userId, language, request, onCreate, headerActions, t, 
     return () => { live = false; clearInterval(timer) }
   }, [request, refresh])
   useEffect(() => {
-    const outside = (event: PointerEvent) => { if (actions.current && !actions.current.contains(event.target as Node)) actions.current.open = false }
+    const outside = (event: PointerEvent) => {
+      if (!rowMenuRef.current?.contains(event.target as Node) && !(event.target as Element).closest('[data-space-menu]')) setRowMenu(undefined)
+      if (actions.current && !actions.current.contains(event.target as Node)) actions.current.open = false }
     document.addEventListener('pointerdown', outside)
     return () => document.removeEventListener('pointerdown', outside)
   }, [])
-  const chosen = selected ? cache.get(selected).view?.space ?? rows.find(row => row.id === selected) : undefined
-  const visible = rows.filter(row => (all || (!row.archived && !row.hidden && row.visibleNow !== false)) && row.title.toLocaleLowerCase().includes(query.toLocaleLowerCase().trim()))
+  const chosen = selected && !cache.isDeleted(selected) ? cache.get(selected).view?.space ?? rows.find(row => row.id === selected) : undefined
+  const visible = rows.filter(row => !cache.isDeleted(row.id) && (all || (!row.archived && !row.hidden && row.visibleNow !== false)) && row.title.toLocaleLowerCase().includes(query.toLocaleLowerCase().trim()))
   async function update(row: SpaceRow, changes: Partial<SpaceRow>) {
     if (actions.current) actions.current.open = false
     setBusy(true)
@@ -65,6 +76,17 @@ export function Spaces({ userId, language, request, onCreate, headerActions, t, 
     } catch { setError('Could not update. Please retry.') }
     finally { setBusy(false) }
   }
+  function confirmDelete(row: SpaceRow) {
+    if (actions.current) actions.current.open = false
+    setRowMenu(undefined); setDeleteError(''); setDeleting(row)
+  }
+  async function remove() {
+    if (!deleting || busy) return
+    setBusy(true); setDeleteError('')
+    try { await cache.deleteSpace(deleting.id); setDeleting(undefined) }
+    catch { setDeleteError('Could not delete space. Please retry.') }
+    finally { setBusy(false) }
+  }
   return <div className={'spaces-workspace' + (selected || market ? ' space-is-open' : '')}>
     <aside className="spaces-catalog" aria-label={t('Spaces')}>
       <div className="spaces-heading"><h2>{t('Spaces')}</h2><button type="button" className="icon-button" aria-label={t('Reload')} title={t('Reload')} onClick={() => { setRefresh(value => value + 1); if (selected) void cache.refresh(selected).catch(() => {}) }}><RefreshCw size={16} /></button></div>
@@ -73,10 +95,13 @@ export function Spaces({ userId, language, request, onCreate, headerActions, t, 
       <div className="spaces-list" aria-busy={loading}>
         {visible.map(row => {
           const Icon = spaceIcons[spaceIconName(row.type)]
-          return <button type="button" className="space-entry" key={row.id} aria-current={selected === row.id ? 'page' : undefined} onClick={() => setSelected(row.id)}>
+          return <div className="space-entry-row" key={row.id}><button type="button" className="space-entry" aria-current={selected === row.id ? 'page' : undefined} onClick={() => setSelected(row.id)}>
             <Icon size={19} strokeWidth={1.65} /><span className="space-entry-label">{row.title}</span>
             {row.archived ? <Archive size={12} className="space-entry-status" aria-label={t('Archived')} /> : row.hidden ? <EyeOff size={12} className="space-entry-status" aria-label={t('Hidden')} /> : row.pinned ? <Pin size={12} className="space-entry-status" aria-label={t('Pinned')} /> : !row.published ? <span className="space-entry-status">{t('Draft')}</span> : null}
-          </button>
+          </button><button type="button" data-space-menu={row.id} className="icon-button space-entry-more" aria-label={t('Space actions') + ': ' + row.title} aria-expanded={rowMenu?.row.id === row.id} onClick={event => {
+            const rect = event.currentTarget.getBoundingClientRect()
+            setRowMenu(current => current?.row.id === row.id ? undefined : { row, left: Math.min(rect.left, window.innerWidth - 204), top: Math.min(rect.bottom + 6, window.innerHeight - 214) })
+          }}><Ellipsis size={18} /></button></div>
         })}
         {loading && !rows.length && <p className="spaces-list-note">{t('Loading…')}</p>}
         {!loading && !visible.length && <p className="spaces-list-note">{t(rows.length ? 'No matching spaces.' : 'No spaces yet.')}</p>}
@@ -99,6 +124,7 @@ export function Spaces({ userId, language, request, onCreate, headerActions, t, 
               <button type="button" disabled={busy} onClick={() => void update(chosen, { pinned: !chosen.pinned })}><Pin size={16} />{t(chosen.pinned ? 'Unpin' : 'Pin')}</button>
               <button type="button" disabled={busy} onClick={() => void update(chosen, { hidden: !chosen.hidden })}>{chosen.hidden ? <Eye size={16} /> : <EyeOff size={16} />}{t(chosen.hidden ? 'Show' : 'Hide')}</button>
               <button type="button" disabled={busy} onClick={() => void update(chosen, { archived: !chosen.archived })}><Archive size={16} />{t(chosen.archived ? 'Restore' : 'Archive')}</button>
+              <button type="button" className="space-delete-action" disabled={busy} onClick={() => confirmDelete(chosen)}><Trash2 size={16} />{t('Delete space')}</button>
             </div>
           </details>
         </> : <div className="space-toolbar-title"><Layers2 size={17} /><strong>{t('Spaces')}</strong></div>}
@@ -111,6 +137,13 @@ export function Spaces({ userId, language, request, onCreate, headerActions, t, 
       </div> : <div className="spaces-welcome"><div className="spaces-welcome-mark"><Layers2 size={29} strokeWidth={1.2} /></div><h1>{t('A place for your everyday things')}</h1><p>{t('Choose a space, or ask Go Bot to create one in chat.')}</p>{onCreate && <button type="button" className="primary-button" onClick={onCreate}><MessageCircle size={16} />{t('Create in chat')}</button>}</div>}
       </>}
     </section>
+    {rowMenu && <div ref={rowMenuRef} className="space-actions-menu space-row-menu" style={{ left: rowMenu.left, top: rowMenu.top }} onKeyDown={event => { if (event.key === 'Escape') { setRowMenu(undefined); document.querySelector<HTMLButtonElement>('.space-entry-more[aria-expanded="true"]')?.focus() } }}>
+      <button type="button" autoFocus disabled={busy} onClick={() => { void update(rowMenu.row, { pinned: !rowMenu.row.pinned }); setRowMenu(undefined) }}><Pin size={16} />{t(rowMenu.row.pinned ? 'Unpin' : 'Pin')}</button>
+      <button type="button" disabled={busy} onClick={() => { void update(rowMenu.row, { hidden: !rowMenu.row.hidden }); setRowMenu(undefined) }}><EyeOff size={16} />{t(rowMenu.row.hidden ? 'Show' : 'Hide')}</button>
+      <button type="button" disabled={busy} onClick={() => { void update(rowMenu.row, { archived: !rowMenu.row.archived }); setRowMenu(undefined) }}><Archive size={16} />{t(rowMenu.row.archived ? 'Restore' : 'Archive')}</button>
+      <button type="button" className="space-delete-action" disabled={busy} onClick={() => confirmDelete(rowMenu.row)}><Trash2 size={16} />{t('Delete space')}</button>
+    </div>}
+    {deleting && <DeleteSpaceDialog space={deleting} busy={busy} error={deleteError} t={t} onCancel={() => setDeleting(undefined)} onDelete={() => void remove()} />}
   </div>
 }
 export function SpaceFrame(props: { id: string; title: string; request: SpaceRequest; t: Props['t'] }) {

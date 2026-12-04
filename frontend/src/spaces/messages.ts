@@ -1,4 +1,7 @@
 export const spaceChinese: Readonly<Record<string, string>> = {
+  'Delete space': '删除空间', 'Delete space?': '删除空间？', 'Deleting…': '删除中…',
+  'Could not delete space. Please retry.': '无法删除空间，请重试。',
+  'This will permanently delete this space, its saved data, project files and uploaded files. This cannot be undone.': '将永久删除此空间及其保存的数据、项目文件和上传文件。此操作无法撤销。',
   'Space market': '空间市场', 'My spaces': '我的空间', 'Find an app. Make it yours.': '发现应用，添加到你的空间。',
   'Search the Space market': '搜索空间市场', 'Categories': '分类', 'All': '全部', 'Travel': '旅行', 'Games': '游戏', 'Work': '工作', 'Dashboards': '看板', 'Shopping': '购物', 'Reading': '阅读', 'Finance': '财务', 'Health': '健康', 'Other': '其他',
   'Install': '安装', 'Installed': '已安装', 'Downloading…': '下载中…', 'Installing…': '安装中…', 'Download size': '下载大小', 'Source': '源码', 'Maintainer': '维护者', 'License': '许可证',

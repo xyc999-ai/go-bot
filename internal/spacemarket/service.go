@@ -30,16 +30,17 @@ type View struct {
 	CatalogError  string                                       `json:"catalogError,omitempty"`
 }
 type Service struct {
-	Remote     *Remote
-	assets     *assets.Cache
-	store      *spaces.Store
-	account    *accountsettings.Store
-	ctx        context.Context
-	cancel     context.CancelFunc
-	mu         sync.Mutex
-	operations map[string]Operation
-	wg         sync.WaitGroup
-	closed     bool
+	Remote      *Remote
+	assets      *assets.Cache
+	store       *spaces.Store
+	account     *accountsettings.Store
+	ctx         context.Context
+	cancel      context.CancelFunc
+	lifecycleMu sync.Mutex // Coordinates import and deletion without blocking download progress.
+	mu          sync.Mutex
+	operations  map[string]Operation
+	wg          sync.WaitGroup
+	closed      bool
 }
 
 func New(ctx context.Context, store *spaces.Store, account *accountsettings.Store, address string) *Service {
@@ -62,6 +63,8 @@ func (s *Service) Run() {
 	s.Remote.Run(s.ctx, func(err error) { slog.Warn("refresh Space catalog", "error", err) })
 }
 func (s *Service) View() View {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	entries, err := s.Remote.Entries()
 	v := View{Catalog: entries, Installations: s.account.Snapshot().Spaces, Operations: map[string]Operation{}}
 	if err != nil {
@@ -71,11 +74,14 @@ func (s *Service) View() View {
 	if v.Installations == nil {
 		v.Installations = map[string]accountsettings.SpaceInstallation{}
 	}
-	s.mu.Lock()
+	for id, origin := range v.Installations {
+		if _, err := s.store.Get(s.ctx, origin.SpaceID); errors.Is(err, spaces.ErrNotFound) {
+			delete(v.Installations, id)
+		}
+	}
 	for id, op := range s.operations {
 		v.Operations[id] = op
 	}
-	s.mu.Unlock()
 	return v
 }
 func (s *Service) Install(id, language string) error {
@@ -84,8 +90,12 @@ func (s *Service) Install(id, language string) error {
 	if s.closed {
 		return errors.New("Space market is stopping")
 	}
-	if _, exists := s.account.Snapshot().Spaces[id]; exists {
-		return nil
+	if origin, exists := s.account.Snapshot().Spaces[id]; exists {
+		if _, err := s.store.Get(s.ctx, origin.SpaceID); err == nil {
+			return nil
+		} else if !errors.Is(err, spaces.ErrNotFound) {
+			return err
+		}
 	}
 	if op, ok := s.operations[id]; ok && op.State != "failed" {
 		return nil
@@ -178,6 +188,8 @@ func (s *Service) install(ctx context.Context, e Entry, language string) error {
 	if err := extract(ctx, filepath.Join(dir, "package.zip"), unpacked); err != nil {
 		return err
 	}
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 	_, err = s.store.Import(ctx, e.Name.In(language), "other", filepath.Join(unpacked, "project"), filepath.Join(unpacked, "app"), func(v spaces.Space) error {
 		return s.account.Update(ctx, func(d *accountsettings.Data) error {
 			if d.Spaces == nil {
@@ -220,5 +232,42 @@ func (s *Service) Handler() http.Handler {
 		jsonReply(w, 202, s.View())
 	})
 	mux.HandleFunc("GET "+Path+"/{id}/assets/{name}", s.serveAsset)
+	return mux
+}
+
+// Delete removes either a market installation or an ordinary locally-created
+// Space. A repeated request also completes cleanup after an interrupted delete.
+func (s *Service) Delete(ctx context.Context, id string) error {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if err := s.store.Delete(ctx, id); err != nil {
+		return err
+	}
+	return s.account.Update(ctx, func(d *accountsettings.Data) error {
+		for key, origin := range d.Spaces {
+			if origin.SpaceID == id {
+				delete(d.Spaces, key)
+			}
+		}
+		return nil
+	})
+}
+
+// SpaceHandler coordinates local deletion with account installation records.
+func (s *Service) SpaceHandler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("DELETE /v1/spaces/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.Delete(r.Context(), r.PathValue("id")); err != nil {
+			status := 503
+			if errors.Is(err, spaces.ErrNotFound) {
+				status = 404
+			}
+			jsonReply(w, status, map[string]string{"error": "space_delete_failed"})
+			return
+		}
+		jsonReply(w, 200, map[string]bool{"deleted": true})
+	})
+	mux.Handle("/", s.store.Handler())
+
 	return mux
 }

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSpaceCache } from './cacheContext'
 import type { SpaceRequest } from './bridge'
 import { marketPath, type MarketView } from './market'
 
 export function useSpaceMarket(request: SpaceRequest, language: string, active = true) {
+  const cache = useSpaceCache()
   const [view, setView] = useState<MarketView>(), [error, setError] = useState(''), [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState<string>()
   const generation = useRef(0), mounted = useRef(false)
@@ -24,6 +26,7 @@ export function useSpaceMarket(request: SpaceRequest, language: string, active =
     const timer = setInterval(() => void refresh(), 3000)
     return () => { generation.current++; clearInterval(timer) }
   }, [refresh, active])
+  useEffect(() => cache.subscribe('@spaces', () => { if (active) void refresh() }), [cache, active, refresh])
   async function install(id: string) {
     if (submitting) return
     setSubmitting(id); setError('')

@@ -283,3 +283,133 @@ func TestHTTPOnlyInstallsCatalogIDsAndJobsOutliveRequests(t *testing.T) {
 		t.Fatal("request cancellation stopped install")
 	}
 }
+
+func TestDeleteClearsOriginByLocalUUIDAndAllowsFreshInstall(t *testing.T) {
+	root := t.TempDir()
+	store, account := stores(t, root)
+	archive := zipBytes(t, map[string]string{"project/main.js": "source", "app/index.html": "<h1>Trip</h1>"})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(archive) }))
+	defer server.Close()
+	s := New(t.Context(), store, account, server.URL)
+	defer s.Close()
+	s.Remote.entries = []Entry{{ID: "trip", Name: Text{"en": "Same title"}, PackageURL: server.URL, Size: int64(len(archive))}}
+	if err := s.Install("trip", "en"); err != nil {
+		t.Fatal(err)
+	}
+	original := settled(t, s, "trip").Installations["trip"]
+	// Wait for the asynchronous operation to finish before deleting/reinstalling.
+	s.wg.Wait()
+	other, err := store.Create(t.Context(), "Same title", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := account.Update(t.Context(), func(d *accountsettings.Data) error {
+		d.Spaces["other"] = accountsettings.SpaceInstallation{SpaceID: other.ID}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		w := httptest.NewRecorder()
+		s.SpaceHandler().ServeHTTP(w, httptest.NewRequest("DELETE", "/v1/spaces/"+original.SpaceID, nil))
+		if w.Code != 200 {
+			t.Fatal(w.Code, w.Body)
+		}
+	}
+	if _, ok := s.View().Installations["trip"]; ok {
+		t.Fatal("market still installed")
+	}
+	reopened, err := accountsettings.Open(filepath.Join(root, ".dsh", "account.json"), "alice", nil)
+	if err != nil || len(reopened.Snapshot().Spaces) != 1 || reopened.Snapshot().Spaces["other"].SpaceID != other.ID {
+		t.Fatal("origins not scoped/durable", err)
+	}
+	if _, err := store.Get(t.Context(), other.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Install("trip", "en"); err != nil {
+		t.Fatal(err)
+	}
+	fresh := settled(t, s, "trip").Installations["trip"]
+	if fresh.SpaceID == original.SpaceID || fresh.SpaceID == "" {
+		t.Fatal(fresh)
+	}
+	if data, err := store.ReadData(t.Context(), fresh.SpaceID); err != nil || string(data.Value) != "{}" {
+		t.Fatal(data, err)
+	}
+	// Ordinary, agent-created Spaces go through the same public endpoint.
+	if err := s.Delete(t.Context(), other.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.View().Installations["other"]; ok {
+		t.Fatal("other origin remains")
+	}
+}
+
+func TestStaleOriginIsNotInstalledAndDoesNotBlockReinstall(t *testing.T) {
+	store, account := stores(t, t.TempDir())
+	missing, _ := store.Create(t.Context(), "Missing", "")
+	if err := store.Delete(t.Context(), missing.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := account.Update(t.Context(), func(d *accountsettings.Data) error {
+		d.Spaces = map[string]accountsettings.SpaceInstallation{"trip": {SpaceID: missing.ID}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	archive := zipBytes(t, map[string]string{"project/main.js": "source", "app/index.html": "<h1>Trip</h1>"})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(archive) }))
+	defer server.Close()
+	s := New(t.Context(), store, account, server.URL)
+	defer s.Close()
+	s.Remote.entries = []Entry{{ID: "trip", Name: Text{"en": "Trip"}, PackageURL: server.URL, Size: int64(len(archive))}}
+	if len(s.View().Installations) != 0 {
+		t.Fatal("stale origin exposed")
+	}
+	if err := s.Install("trip", "en"); err != nil {
+		t.Fatal(err)
+	}
+	if got := settled(t, s, "trip").Installations["trip"].SpaceID; got == "" || got == missing.ID {
+		t.Fatal(got)
+	}
+}
+
+func TestDeleteRetriesWhenOriginPersistenceFails(t *testing.T) {
+	root := t.TempDir()
+	store, account := stores(t, root)
+	ctx := t.Context()
+	v, _ := store.Create(ctx, "Trip", "")
+	if err := account.Update(ctx, func(d *accountsettings.Data) error {
+		d.Spaces = map[string]accountsettings.SpaceInstallation{"trip": {SpaceID: v.ID}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s := New(ctx, store, account, "http://localhost/catalog")
+	defer s.Close()
+	accountPath := filepath.Join(root, ".dsh", "account.json")
+	if err := os.Rename(accountPath, accountPath+".backup"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(accountPath, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(ctx, v.ID); err == nil {
+		t.Fatal("failed origin write reported success")
+	}
+	if len(s.View().Installations) != 0 {
+		t.Fatal("deleted Space still appears installed")
+	}
+	if err := os.Remove(accountPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(accountPath+".backup", accountPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(ctx, v.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(account.Snapshot().Spaces) != 0 {
+		t.Fatal("retry did not clear stale origin")
+	}
+}

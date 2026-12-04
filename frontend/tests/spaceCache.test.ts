@@ -5,7 +5,7 @@ import type { SpaceRequest } from '../src/spaces/bridge.ts'
 const view = (title = 'My trip'): SpaceView => ({ space: { id: 'one', title, type: 'travel', projectPath: '/workspaces/spaces/one', published: true, pinned: true, hidden: false, archived: false, updatedAt: 'now' }, html: '<h1>' + title + '</h1>', data: { value: { note: title }, updatedAt: title }, state: {} })
 function memory(): SpaceStorage {
   const data = new Map<string, StoredSpace>()
-  return { async read(id) { return structuredClone(data.get(id)) }, async write(id, value) { data.set(id, structuredClone(value)) } }
+  return { async remove(id) { data.delete(id) }, async read(id) { return structuredClone(data.get(id)) }, async write(id, value) { data.set(id, structuredClone(value)) } }
 }
 const tick = () => new Promise<void>(resolve => setImmediate(resolve))
 
@@ -98,4 +98,63 @@ test('initial stream replay does not refetch history already covered by the cach
   // An unseen update that happened after the cached view does require a refresh.
   await cache.shown('one', 'chat', 11, true, Date.now() + 1000)
   assert.equal(calls, 2)
+})
+
+test('deletion clears persistent views and notifies lists/market; late loads cannot revive cards', async () => {
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const storage = memory()
+  const calls: string[] = []
+  let slow = false
+  const cache = new SpaceCache(async <T>(path: string, options?: RequestInit) => {
+    calls.push((options?.method ?? 'GET') + ' ' + path)
+    if (options?.method === 'DELETE') return { deleted: true } as T
+    if (slow) await gate
+    return view() as T
+  }, storage)
+  await cache.ensure('one'); await tick()
+  assert.ok(await storage.read('one'))
+  let changed = 0
+  cache.subscribe('@spaces', () => { changed++; assert.equal(cache.get('one').view, undefined) })
+  slow = true
+  const late = cache.refresh('one'); await tick()
+  const rejected = assert.rejects(late)
+  await cache.deleteSpace('one')
+  assert.equal(changed, 1); assert.equal(cache.isDeleted('one'), true)
+  release(); await rejected
+  assert.equal(cache.get('one').view, undefined)
+  assert.equal(await storage.read('one'), undefined)
+  await assert.rejects(cache.ensure('one'))
+  await assert.rejects(cache.shown('one', 'chat', 30))
+  assert.equal(calls.at(-1), 'DELETE /v1/spaces/one')
+})
+
+test('failed deletion preserves the usable cached Space and installation state', async () => {
+  const storage = memory()
+  const cache = new SpaceCache(async <T>(_path: string, options?: RequestInit) => {
+    if (options?.method === 'DELETE') throw Error('offline')
+    return view() as T
+  }, storage)
+  await cache.ensure('one'); await tick()
+  let changed = 0
+  cache.subscribe('@spaces', () => changed++)
+  await assert.rejects(cache.deleteSpace('one'))
+  assert.equal(cache.isDeleted('one'), false)
+  assert.ok(cache.get('one').view); assert.ok(await storage.read('one'))
+  assert.equal(changed, 0)
+})
+
+test('a confirmed 404 from another client clears old HTML; transient errors still preserve it', async () => {
+  let missing = false
+  const storage = memory()
+  const cache = new SpaceCache(async <T>() => {
+    if (missing) throw Object.assign(Error('missing'), { status: 404 })
+    return view() as T
+  }, storage)
+  await cache.ensure('one'); await tick()
+  missing = true
+  await assert.rejects(cache.refresh('one'))
+  assert.equal(cache.get('one').view, undefined)
+  assert.equal(cache.isDeleted('one'), true)
+  assert.equal(await storage.read('one'), undefined)
 })

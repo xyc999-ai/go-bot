@@ -9,6 +9,17 @@ export class BrowserSpaceMedia implements SpaceMediaTransport {
   constructor(private scope: string, private userId: string, private request: SpaceRequest, private origin = location.protocol + '//' + location.host) {
     this.query = new URLSearchParams({ inline: '1', userId }).toString()
   }
+  async remove(id: string) {
+    const prefix = this.scope + '/' + id + '/'
+    await Promise.allSettled([...this.flights.entries()].filter(([key]) => key.startsWith(prefix)).map(([, flight]) => flight))
+    const db = await this.database()
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('thumbnails', 'readwrite')
+      const req = tx.objectStore('thumbnails').openCursor(IDBKeyRange.bound(prefix, prefix + '\uffff'))
+      req.onsuccess = () => { const cursor = req.result; if (cursor) { cursor.delete(); cursor.continue() } }
+      tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error)
+    })
+  }
   baseURL(id: string) { return this.origin + '/v1/spaces/' + encodeURIComponent(id) + '/assets/' }
   private url(id: string, key: string, variant = 'original') { return this.baseURL(id) + encodeURIComponent(key) + '/content?' + this.query + '&variant=' + variant }
   get(id: string, key: string) { return this.request<SpaceAsset>(assetPath(id, key)) }

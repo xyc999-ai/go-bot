@@ -482,7 +482,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			slog.Warn("restore saved plugins", "error", err)
 		}
 	}()
-	spaceHTTP := spaceStore.Handler()
+	spaceHTTP := spaceMarket.SpaceHandler()
 	spaceMarketHTTP := spaceMarket.Handler()
 	pluginHTTP := extensions.Handler()
 	mcpHTTP := mcpManager.Handler()

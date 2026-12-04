@@ -11,16 +11,16 @@ export function browserSpaceStorage(account: string): SpaceStorage {
       request.onerror = () => reject(request.error)
     })
   }
-  async function access(id: string, value?: StoredSpace): Promise<StoredSpace | undefined> {
+  async function access(id: string, value?: StoredSpace, remove = false): Promise<StoredSpace | undefined> {
     const db = await database()
     return new Promise((resolve, reject) => {
-      const tx = db.transaction('views', value ? 'readwrite' : 'readonly')
+      const tx = db.transaction('views', value || remove ? 'readwrite' : 'readonly')
       const store = tx.objectStore('views'), key = account + '/' + id
-      const request = value ? store.put(value, key) : store.get(key)
+      const request = remove ? store.delete(key) : value ? store.put(value, key) : store.get(key)
       tx.oncomplete = () => resolve(value ? undefined : request.result)
       tx.onerror = () => reject(tx.error)
       tx.onabort = () => reject(tx.error)
     })
   }
-  return { read: id => access(id), write: async (id, value) => { await access(id, value) } }
+  return { read: id => access(id), write: async (id, value) => { await access(id, value) }, remove: async id => { await access(id, undefined, true) } }
 }

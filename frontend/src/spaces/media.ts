@@ -5,6 +5,7 @@ export type MediaProgress = { loaded: number; total: number }
 export const mediaProgress = (loaded: number | bigint, total: number | bigint): MediaProgress => ({ loaded: Number(loaded), total: Number(total) })
 export type Thumbnail = { url?: string; processing?: boolean }
 export interface SpaceMediaTransport {
+  remove?(spaceId: string): Promise<void>
   translate?: (key: string) => string
   baseURL(spaceId: string): string
   query: string
