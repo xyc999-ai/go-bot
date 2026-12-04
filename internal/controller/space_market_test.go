@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"go-bot/internal/config"
-	"go-bot/internal/spacemarket"
+	spaceapi "go-bot/internal/spacemarket/protocol"
 )
 
 func TestSpaceMarketOnlyProxiesToAccountHost(t *testing.T) {
@@ -23,8 +23,8 @@ func TestSpaceMarketOnlyProxiesToAccountHost(t *testing.T) {
 	m := New(config.Default(), nil, &memoryStore{records: map[string]Account{"alice": {DesiredState: running, HostID: "a", HostEndpoint: host.URL, HostToken: "fixture"}}})
 	m.SpaceCatalogURL = "http://invalid.example/controller-must-not-fetch"
 	for _, r := range []struct{ method, path, body string }{
-		{"GET", spacemarket.Path, ""}, {"POST", spacemarket.Path + "/trip/install", `{"language":"en"}`},
-		{"GET", spacemarket.Path + "/trip/assets/cover.png?userId=alice", ""},
+		{"GET", spaceapi.Path, ""}, {"POST", spaceapi.Path + "/trip/install", `{"language":"en"}`},
+		{"GET", spaceapi.Path + "/trip/assets/cover.png?userId=alice", ""},
 	} {
 		req := httptest.NewRequest(r.method, r.path, strings.NewReader(r.body))
 		if !strings.Contains(r.path, "userId=") {
@@ -40,9 +40,9 @@ func TestSpaceMarketOnlyProxiesToAccountHost(t *testing.T) {
 		t.Fatal(calls, "catalog config not forwarded")
 	}
 	for _, r := range []struct{ method, path, account string }{
-		{"GET", spacemarket.Path + "?userId=alice", ""},
-		{"POST", spacemarket.Path + "/trip/install?userId=alice", ""},
-		{"GET", spacemarket.Path + "/trip/assets/cover.png?userId=alice", "bob"},
+		{"GET", spaceapi.Path + "?userId=alice", ""},
+		{"POST", spaceapi.Path + "/trip/install?userId=alice", ""},
+		{"GET", spaceapi.Path + "/trip/assets/cover.png?userId=alice", "bob"},
 	} {
 		req := httptest.NewRequest(r.method, r.path, nil)
 		req.Header.Set(UserHeader, r.account)

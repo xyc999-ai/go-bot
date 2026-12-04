@@ -17,7 +17,7 @@ import (
 	"github.com/google/uuid"
 	"go-bot/extensions/catalog"
 	"go-bot/internal/config"
-	"go-bot/internal/spacemarket"
+	spaceapi "go-bot/internal/spacemarket/protocol"
 	dock "go-bot/providers/runtime/docker"
 	cloud "go-bot/providers/runtime/eci"
 	"go-bot/runtime"
@@ -70,7 +70,7 @@ func New(c config.Config, driver runtime.Driver, store AccountStore) *Manager {
 		Config: c, Driver: driver, Store: store,
 		containerized:    InContainer(),
 		PluginCatalogURL: catalog.DefaultURL,
-		SpaceCatalogURL:  spacemarket.DefaultURL,
+		SpaceCatalogURL:  spaceapi.DefaultURL,
 		Client:           &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}
 }

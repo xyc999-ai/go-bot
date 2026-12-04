@@ -13,10 +13,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"go-bot/internal/spacemarket/protocol"
 )
 
-const DefaultURL = "https://raw.githubusercontent.com/xyc999-ai/go-bot-spaces/main/catalog.json"
-const Path = "/v1/spaces/market"
+const DefaultURL = protocol.DefaultURL
+const Path = protocol.Path
 
 var identifier = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 

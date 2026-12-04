@@ -18,7 +18,7 @@ import (
 	"go-bot/frontend"
 	"go-bot/internal/config"
 	"go-bot/internal/controller"
-	"go-bot/internal/spacemarket"
+	spaceapi "go-bot/internal/spacemarket/protocol"
 )
 
 func hostCommand(c config.Config, action, user string) error {
@@ -84,7 +84,7 @@ func run() error {
 	envFile := flags.String("env-file", "", "deployment environment file")
 	user := flags.String("user", "", "account name for a Host command")
 	pluginCatalog := flags.String("plugin-catalog", catalog.DefaultURL, "reviewed plugin catalog URL fetched by each Host")
-	spaceCatalog := flags.String("space-catalog", spacemarket.DefaultURL, "public Space catalog URL fetched by each Host")
+	spaceCatalog := flags.String("space-catalog", spaceapi.DefaultURL, "public Space catalog URL fetched by each Host")
 	applyMigration := flags.Bool("apply", false, "apply offline account settings migration")
 	allUsers := flags.Bool("all", false, "migrate every account")
 	dryRun := flags.Bool("dry-run", false, "validate migration without writes")
