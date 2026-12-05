@@ -400,13 +400,6 @@ Compose 负责启动 Redis 和内嵌前端的已发布 Controller。Agent 使用
 如果你或你的团队希望将这个项目商业化，欢迎通过以上方式联系我。我愿意加入，一起把它打磨成好的产品。
 项目也需要良好的生态支持，才能持续成长为帮助大家解决实际问题、提高生活效率的产品。
 
-### QQ 交流群
-
-欢迎加入 QQ 群 **go-bot交流**，交流部署和使用经验，也可以提出问题或反馈建议。
-用 QQ 扫描下方二维码，或直接搜索群号 **710767129**。
-
-<a href="assets/qq-community.jpg"><img src="assets/qq-community.jpg" width="260" alt="go-bot交流 QQ 群二维码，群号 710767129"></a>
-
 ## 上游项目与致谢
 
 - [Gemini API CLI](https://github.com/google-gemini/gemini-api-cli) 提供调用 Gemini 模型与托管 Agent 的官方命令行接口。

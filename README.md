@@ -453,13 +453,6 @@ or contact the project author directly:
 If you or your team are interested in commercializing this project, please get in touch using the contact details above. I'd be happy to join you and build a great product together.
 The project also needs a strong ecosystem to grow into a product that helps people solve everyday problems and make daily life more efficient.
 
-### QQ community
-
-Join **go-bot交流** on QQ to ask questions, share setups, or give feedback.
-Scan the QR code in QQ or search for group **710767129**.
-
-<a href="assets/qq-community.jpg"><img src="assets/qq-community.jpg" width="260" alt="QR code for the go-bot交流 QQ group, 710767129"></a>
-
 ## Upstream and acknowledgments
 
 - [Gemini API CLI](https://github.com/google-gemini/gemini-api-cli) provides the
