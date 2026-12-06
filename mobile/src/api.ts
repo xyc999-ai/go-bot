@@ -56,6 +56,7 @@ export function normalizeProfile(profile: Profile): Profile {
 
 export function problem(error: unknown, fallback = '操作未完成，请重试。') {
   if (error instanceof ApiError) {
+    if (error.code === 'legacy_account_settings') return '此账号使用旧版设置格式，当前版本无法打开。原有数据已保留。'
     if (error.code === 'invalid_model_protocol') return '请选择支持的接口协议。'
     if (error.code === 'model_base_url_required') return '请填写基础地址，不包含 /messages、/responses 或 /chat/completions。'
     if (error.code === 'api_key_required_for_new_origin') return '新地址需要重新填写 API key。'
@@ -113,10 +114,8 @@ export class Controller {
       }
     }
     try {
-      const models = await this.modelSettings()
-      if (typeof models?.defaultEndpointId !== 'string' || typeof models?.endpoints !== 'object' || !models.endpoints) {
-        throw new Error('这个地址未返回 Go Bot 账号数据。')
-      }
+      const host = await this.request<{ status: string }>('/v1/host')
+      if (typeof host?.status !== 'string') throw new Error('这个地址未返回 Go Bot 账号数据。')
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) throw new Error('找不到这个账号。请检查账号名，或用下方入口创建。')
       throw error

@@ -76,6 +76,13 @@ Controller keeps Host lifecycle/routing and client presence in Redis. The Host s
 configuration in `.dsh/storages/account.json` and service secrets in the shared
 `.dsh/.credentials.yaml`; public responses expose key presence only.
 
+Controller and its Web UI start even when Redis contains legacy account settings.
+Only opening or proxying to the affected account returns HTTP 409 with
+`{"error":"legacy_account_settings"}`. No automatic migration, cleanup or settings
+reset occurs. Account/Host status remains available through `GET /v1/host`,
+including while the Host is stopped; clients use it to check an account before
+starting its Host, rather than reading Host-owned model settings.
+
 The Host initializes one stable `mainSessionId` and selects OfficeCLI and agent-browser
 for automatic installation when a new account volume is first opened. `POST /v1/host/start` accepts an optional
 `{"welcomeLocale":"zh-CN"}` (`en` is the default). Supported welcome locales are

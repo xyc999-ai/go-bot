@@ -1059,5 +1059,6 @@
   "Live browser page": "실시간 브라우저 페이지",
   "Could not switch browser tab. Try again.": "브라우저 탭을 전환할 수 없습니다. 다시 시도하세요.",
   "Zoom in": "확대",
-  "Zoom out": "축소"
+  "Zoom out": "축소",
+  "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.": "이 계정은 이전 설정 형식을 사용하므로 현재 버전에서 열 수 없습니다. 기존 데이터는 보존되었습니다."
 }

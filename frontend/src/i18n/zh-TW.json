@@ -1059,5 +1059,6 @@
   "Live browser page": "瀏覽器即時頁面",
   "Could not switch browser tab. Try again.": "無法切換瀏覽器分頁，請重試。",
   "Zoom in": "放大",
-  "Zoom out": "縮小"
+  "Zoom out": "縮小",
+  "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.": "此帳號使用舊版設定格式，目前版本無法開啟。原有資料已保留。"
 }

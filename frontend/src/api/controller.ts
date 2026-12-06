@@ -1,6 +1,6 @@
 import type { ModelProtocol } from "../settings/modelProtocol"
 import type { PermissionMode, SessionPermission } from '../chat/permissions'
-import { messageRequest } from '../chat/attachments'
+import { messageRequest } from '../chat/attachments.ts'
 import { EventSourceParserStream } from 'eventsource-parser/stream'
 import type { Answer, FileRef, PendingQuestion, QueueItem } from '../chat/transcript'
 import type { ProactiveStatus } from '../settings/proactiveState'
@@ -132,6 +132,16 @@ export function getSessionModel(userId: string, id: string, signal?: AbortSignal
 
 export function saveSessionModel(userId: string, id: string, model: ModelSelection) {
   return request<SessionModel>(sessionPath(id) + '/model', write('PUT', model), userId)
+}
+
+export function getHostStatus(userId: string) {
+  return request<{ status: string }>('/v1/host', undefined, userId)
+}
+
+export function accountStartError(error: unknown) {
+  return error instanceof APIError && error.message === 'legacy_account_settings'
+    ? 'This account uses an older settings format and cannot be opened by this version. Its data has been preserved.'
+    : 'Could not start your Host. Try again.'
 }
 
 export function openAccount(userId: string, welcomeLocale: string = 'en') {

@@ -1059,5 +1059,6 @@
   "Live browser page": "Live browser page",
   "Could not switch browser tab. Try again.": "Could not switch browser tab. Try again.",
   "Zoom in": "Zoom in",
-  "Zoom out": "Zoom out"
+  "Zoom out": "Zoom out",
+  "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.": "This account uses an older settings format and cannot be opened by this version. Its data has been preserved."
 }

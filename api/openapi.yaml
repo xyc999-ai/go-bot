@@ -1436,6 +1436,7 @@ paths:
     - $ref: "#/components/parameters/AccountName"
     post:
       summary: Start Host and prepare its stable main chat without requiring an LLM
+      description: Legacy settings only block the selected account. Controller and its Web UI remain available; startup does not migrate or reset data.
       operationId: post__v1_host_start
       requestBody:
         required: false
@@ -1462,6 +1463,8 @@ paths:
           description: Invalid request
         '404':
           description: Account not found
+        '409':
+          description: The selected account has legacy settings (legacy_account_settings); existing data is preserved
         '503':
           description: Host or main chat preparation failed
         '504':

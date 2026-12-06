@@ -17,9 +17,16 @@ import (
 )
 
 type memoryStore struct {
-	clients map[string]map[string]clientRecord
-	mu      sync.Mutex
-	records map[string]Account
+	clients     map[string]map[string]clientRecord
+	mu          sync.Mutex
+	records     map[string]Account
+	startErrors map[string]error
+}
+
+func (s *memoryStore) CheckHostStart(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.startErrors[id]
 }
 
 func (s *memoryStore) Create(_ context.Context, id string, account Account) error {

@@ -157,6 +157,9 @@ func (m *Manager) Ensure(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	if err := m.Store.CheckHostStart(ctx, id); err != nil {
+		return err
+	}
 	if record.DesiredState == running && record.HostEndpoint != "" {
 		if m.probe(ctx, record.HostEndpoint, record.HostToken) == nil {
 			return nil

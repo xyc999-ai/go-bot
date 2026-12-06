@@ -77,6 +77,12 @@ automatically. After building an updated image, release the old Host with
 container uses the new image and mounts the same volume. The volume is local to
 the Docker daemon. ECI can retain its data across instance replacement with NAS.
 
+The Redis volume is `go-bot_controller-data` for the default Compose project.
+Changing the installation directory does not create a new database. Legacy
+account settings do not prevent Controller or its Web UI from starting; only
+the affected account reports an incompatible settings format when opened.
+Startup does not migrate, delete or reset existing data.
+
 The account's long-term memory files live under `/root/harness/.dsh/memories`.
 The Host keeps its SQLite FTS5 index at `/var/lib/go-bot/session-search.sqlite`
 in both runtimes and rebuilds it from the account's v4 journals after replacing

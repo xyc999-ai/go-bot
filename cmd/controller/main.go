@@ -163,9 +163,6 @@ func run() error {
 		return fmt.Errorf("connect to Redis: %w", err)
 	}
 	defer store.Close()
-	if err := store.RequireMigrated(ctx); err != nil {
-		return err
-	}
 	manager := controller.New(c, driver, store)
 	manager.PluginCatalogURL = *pluginCatalog
 	manager.SpaceCatalogURL = *spaceCatalog

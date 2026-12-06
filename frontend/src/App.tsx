@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { LanguagePicker, useLocale } from './locale'
 import { ArrowLeft, FolderOpen, Globe, Image, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { Proactive } from './settings/Proactive'
-import { request, APIError, archiveSession, renameSession, createSession, listSessions, openAccount, readHostStream, stopHost, type ProviderPage, type SessionRow } from './api/controller'
+import { request, APIError, archiveSession, renameSession, createSession, listSessions, openAccount, accountStartError, readHostStream, stopHost, type ProviderPage, type SessionRow } from './api/controller'
 import { AccountEntry } from './AccountEntry'
 import { Chat } from './chat/Chat'
 import { TranscriptCache } from './chat/transcriptCache'
@@ -196,10 +196,10 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
         setHostReady(true)
         setError('')
       }
-    }, () => {
+    }, error => {
       if (active) {
         setLoading(false)
-        setError('Could not start your Host. Try again.')
+        setError(accountStartError(error))
       }
     })
     return () => { active = false }

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { LanguagePicker, useLocale } from './locale'
 import { LoaderCircle } from 'lucide-react'
-import { APIError, getModelSettings, registerAccount } from './api/controller'
+import { APIError, getHostStatus, registerAccount } from './api/controller'
 import { HarnessAvatar } from './HarnessAvatar'
 import { ThemeToggle } from './layout/Theme'
 
@@ -22,7 +22,7 @@ export function AccountEntry({ onOpen }: { onOpen: (userId: string, created: boo
         onOpen(name, true)
       } else {
         setPhase('starting')
-        await getModelSettings(name)
+        await getHostStatus(name)
         onOpen(name, false)
       }
     } catch (error) {

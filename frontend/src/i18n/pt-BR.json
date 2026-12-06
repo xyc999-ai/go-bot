@@ -1059,5 +1059,6 @@
   "Live browser page": "Página do navegador ao vivo",
   "Could not switch browser tab. Try again.": "Não foi possível trocar de aba. Tente novamente.",
   "Zoom in": "Ampliar",
-  "Zoom out": "Reduzir"
+  "Zoom out": "Reduzir",
+  "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.": "Esta conta usa um formato antigo de configurações e não pode ser aberta nesta versão. Seus dados foram preservados."
 }
