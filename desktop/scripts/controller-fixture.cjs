@@ -78,6 +78,7 @@ async function startFixture({ webRoot, videos = false, spaceBackend, spaceCard, 
     const body = Buffer.concat(chunks)
     if (url.pathname === '/v1/capabilities') return send({ protocols: ['responses', 'anthropic_messages'] })
     if (url.pathname === '/v1/accounts') return send({ userId: 'desktop-fixture' }, 201)
+    if (url.pathname === '/v1/host' && req.method === 'GET') return send({ status: 'stopped' })
     if (url.pathname === '/v1/host/start') return send({ mainSessionId: id })
     if (url.pathname === '/v1/host/stop') return send({})
     if (url.pathname === '/v1/settings/models') return send(model)
