@@ -81,6 +81,13 @@ the layout, the content, or the features. Your Space grows with you.
   </tr>
 </table>
 
+## Browser visualization
+
+Watch your Agent browse directly in the conversation. The browser card updates with
+the current page and latest operation; open it for a closer look at the browser.
+
+<!-- Browser demo: add the GitHub user-attachments URL after the video is manually uploaded in a commit or PR comment. -->
+
 ## Demos
 
 The demos replay saved real conversations and their original deliverables in the current clients.
