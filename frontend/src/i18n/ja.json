@@ -1059,5 +1059,6 @@
   "Live browser page": "ブラウザーのライブ画面",
   "Could not switch browser tab. Try again.": "ブラウザーのタブを切り替えられませんでした。再試行してください。",
   "Zoom in": "拡大",
-  "Zoom out": "縮小"
+  "Zoom out": "縮小",
+  "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.": "このアカウントは古い設定形式を使用しているため、このバージョンでは開けません。既存のデータは保持されています。"
 }

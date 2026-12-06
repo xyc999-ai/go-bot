@@ -11,7 +11,7 @@ import { StatusBar } from 'expo-status-bar'
 import { File, Paths } from 'expo-file-system'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Languages, Link2, MessageCircle, UserRound } from 'lucide-react-native'
-import { Controller, normalizeProfile, type Profile } from './src/api'
+import { Controller, ApiError, problem, normalizeProfile, type Profile } from './src/api'
 import { Chat } from './src/Chat'
 import { SpaceMarket } from './src/SpaceMarket'
 import { Spaces } from './src/Spaces'
@@ -36,6 +36,7 @@ function saveProfile(profile: Profile, autoConnect: boolean) {
 
 
 function connectionError(error: unknown) {
+  if (error instanceof ApiError && error.code === 'legacy_account_settings') return problem(error)
   const message = error instanceof Error ? error.message : ''
   return /[\u4e00-\u9fff]/.test(message) ? message : '无法连接。请确认地址、账号和网络，并检查 Controller 是否已启动。'
 }

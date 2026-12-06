@@ -248,6 +248,8 @@ func (m *Manager) hostHTTP(w http.ResponseWriter, r *http.Request, id string) {
 		switch {
 		case errors.Is(err, ErrAccountNotFound):
 			httpError(w, http.StatusNotFound, "account not found")
+		case errors.Is(err, ErrLegacyAccountSettings):
+			httpError(w, http.StatusConflict, ErrLegacyAccountSettings.Error())
 		case errors.Is(err, context.DeadlineExceeded):
 			httpError(w, http.StatusGatewayTimeout, "Host operation could not be confirmed before the deadline")
 		default:
@@ -277,6 +279,9 @@ func (m *Manager) forward(w http.ResponseWriter, r *http.Request, id string) {
 	lock := m.accountLock(id)
 	lock.Lock()
 	record, err := m.Store.Get(r.Context(), id)
+	if err == nil {
+		err = m.Store.CheckHostStart(r.Context(), id)
+	}
 	if err == nil && (record.DesiredState != running || record.HostEndpoint == "" || record.HostID == "") {
 		err = errHostUnavailable
 	}
@@ -285,6 +290,8 @@ func (m *Manager) forward(w http.ResponseWriter, r *http.Request, id string) {
 	if err != nil {
 		if errors.Is(err, ErrAccountNotFound) {
 			httpError(w, http.StatusNotFound, "account not found")
+		} else if errors.Is(err, ErrLegacyAccountSettings) {
+			httpError(w, http.StatusConflict, ErrLegacyAccountSettings.Error())
 		} else {
 			httpError(w, http.StatusServiceUnavailable, "Host is unavailable; reopen the account")
 		}

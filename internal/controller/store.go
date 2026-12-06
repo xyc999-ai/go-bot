@@ -6,11 +6,14 @@ import (
 	"errors"
 	"fmt"
 
+	"go-bot/internal/accountsettings"
+
 	"github.com/redis/go-redis/v9"
 )
 
 var ErrAccountNotFound = errors.New("account not found")
 var ErrAccountExists = errors.New("account already exists")
+var ErrLegacyAccountSettings = errors.New("legacy_account_settings")
 
 type Account struct {
 	DesiredState string `json:"desiredState"`
@@ -24,6 +27,7 @@ type AccountStore interface {
 	Create(context.Context, string, Account) error
 	Get(context.Context, string) (Account, error)
 	Save(context.Context, string, Account) error
+	CheckHostStart(context.Context, string) error
 }
 
 const accountPrefix = "user:"
@@ -77,6 +81,23 @@ func (s *RedisStore) Get(ctx context.Context, id string) (Account, error) {
 
 func (s *RedisStore) Save(ctx context.Context, id string, record Account) error {
 	return s.client.HSet(ctx, accountPrefix+id, record.hostFields()...).Err()
+}
+
+// CheckHostStart reads only this account's field names, never old credentials.
+// Legacy accounts remain observable and stoppable without blocking Controller.
+func (s *RedisStore) CheckHostStart(ctx context.Context, id string) error {
+	names, err := s.client.HKeys(ctx, accountPrefix+id).Result()
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		for _, legacy := range accountsettings.LegacyFields {
+			if name == legacy {
+				return ErrLegacyAccountSettings
+			}
+		}
+	}
+	return nil
 }
 
 func redisString(value any) string {

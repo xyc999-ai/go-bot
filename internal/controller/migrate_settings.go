@@ -182,34 +182,6 @@ func (s *RedisStore) migrateUser(ctx context.Context, c config.Config, user stri
 	return result, err
 }
 
-// RequireMigrated checks startup without reading secret field values.
-func (s *RedisStore) RequireMigrated(ctx context.Context) error {
-	var cursor uint64
-	for {
-		keys, next, err := s.client.Scan(ctx, cursor, accountPrefix+"*", 100).Result()
-		if err != nil {
-			return err
-		}
-		for _, key := range keys {
-			names, err := s.client.HKeys(ctx, key).Result()
-			if err != nil {
-				return err
-			}
-			for _, name := range names {
-				for _, legacy := range accountsettings.LegacyFields {
-					if name == legacy {
-						return errors.New("legacy user settings remain; stop old services and run migrate-user-settings before serving")
-					}
-				}
-			}
-		}
-		cursor = next
-		if cursor == 0 {
-			return nil
-		}
-	}
-}
-
 // Keep direct environment access out of the Host's production dependencies.
 func RedisAddress() string {
 	if address := os.Getenv("REDIS_ADDR"); address != "" {

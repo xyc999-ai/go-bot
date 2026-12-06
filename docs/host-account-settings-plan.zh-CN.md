@@ -172,7 +172,7 @@ API key 写请求仍会经 Controller 代理，但 Controller 不把它写入 Re
 
 ## 5. 老数据迁移：一次性维护窗口
 
-建议这次使用明确的升级维护流程，而非长期读旧 Redis、双写或启动时自动覆盖。客户端接口可以保持稳定，但数据迁移和新 Controller/Host 必须成套发布。
+日常启动不自动迁移、双写、覆盖或清理旧数据。Controller 和网页正常启动；打开或代理到仍有旧设置的账号时，仅该账号返回 `legacy_account_settings`，不影响其他账号。以下为保留的离线维护命令，不是 Quick Start 的启动前置步骤。
 
 维护命令：
 
@@ -202,7 +202,7 @@ controller migrate-user-settings --all --apply
 5. 使用 credentials.Store 一次 UpdateRecords 写入新增记录，然后原子写 account.json。已有同名凭据且值相同可复用；已有不同值则停止并报告，不静默覆盖。
 6. 从磁盘重新打开两个 Store，核对每个端点及服务商的凭据可解析且与源值相同、会话选择完整、主会话 ID 一致、插件及开关一致。只输出验证结果，不输出 secret 或带 secret 的 diff。
 7. 确认文件写入及验证完成后，执行 Redis HDEL，只删除上述 8 个旧业务字段。保留 desiredState、hostId、hostToken、hostEndpoint、clients；不删除整个用户 Key。
-8. 全部账号完成后，部署新 Controller/Host，启动并验证。任一账号未完成迁移或验证失败，都不开放新版 Controller 服务；修复后再继续。失败账号不能让新 Host 当成新账号初始化，不能丢弃旧字段以求通过。本方案不同时运行两套新旧业务配置服务。
+8. 按账号验证后开放对应 Host。任一账号未完成或验证失败，只限制该账号，不阻止 Controller、网页和其他账号运行。失败账号不能让新 Host 当成新账号初始化，不能丢弃旧字段以求通过。本方案不同时运行两套新旧业务配置服务。
 
 ### 5.3 中断与重试
 
@@ -250,7 +250,7 @@ controller migrate-user-settings --all --apply
 
 - `internal/accountsettings` 实现配置 Store、模型及 provider 设置接口和卷内迁移器；模型/搜索/图片更新生成 `model/key-<UUID>`、`web-search/key-<UUID>`、`image-generation/key-<UUID>`。示例中的 `endpoint-<UUID>` / `provider-<id>` 是首次迁移使用的稳定标识，用于安全重试；两者都不是服务 URL。
 - Host 的 `account_settings.go` 负责主会话、会话归属、发消息前的选模检查及主动服务设置；`account_plugins.go` 直接复用现有插件 Manager。Controller 只转发这些请求。
-- 新 Controller 启动时检查是否仍有旧字段，有则拒绝服务并提示先迁移，防止旧卷被当成新账号初始化。此检查只读字段名，不读密钥。
+- Controller 启动不扫描或拦截旧账号。账号启动或代理请求只检查该账号的旧字段名，不读密钥；发现旧格式时返回 HTTP 409 `legacy_account_settings`。状态查询、停止 Host 和其他账号不受影响。客户端通过 Controller 的 `GET /v1/host` 检查账号是否存在，再请求启动 Host，不依赖 Host 已在线。
 - Docker 维护命令先确认账号 volume 存在，使用配置中的新 Host 镜像运行离线 helper；数据经 stdin 传入，禁用 helper 网络。apply 会拒绝仍被运行中容器占用的账号卷。维护者仍须停止旧 Controller，命令无法替代跨进程停写。
 - NAS 维护命令在已有 NAS 挂载的维护机器/容器中运行，指定 `--nas-root /mnt/nas/go-bot`；该根目录下必须已有账号目录。不会为此创建临时 ECI 或挂载到错误的临时容器层。
 

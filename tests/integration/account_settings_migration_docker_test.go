@@ -71,8 +71,8 @@ func TestDockerRedisUserSettingsMigrateToHostAndKeepInfrastructure(t *testing.T)
 	if _, err := docker.Run(ctx, nil, args...); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.RequireMigrated(ctx); err == nil {
-		t.Fatal("Controller would serve unmigrated data")
+	if err := store.CheckHostStart(ctx, "plugin-fixture"); err == nil {
+		t.Fatal("legacy account would start before its settings are available")
 	}
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "plugin-fixture", ".dsh"), 0700); err != nil {
@@ -95,7 +95,7 @@ func TestDockerRedisUserSettingsMigrateToHostAndKeepInfrastructure(t *testing.T)
 	if err := store.MigrateUserSettings(ctx, cfg, options); err != nil {
 		t.Fatal("repeat", err)
 	}
-	if err := store.RequireMigrated(ctx); err != nil {
+	if err := store.CheckHostStart(ctx, "plugin-fixture"); err != nil {
 		t.Fatal(err)
 	}
 	output, err = docker.Run(ctx, nil, "exec", container, "redis-cli", "--json", "HGETALL", "user:plugin-fixture")

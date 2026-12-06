@@ -1059,5 +1059,6 @@
   "Live browser page": "Live-Browserseite",
   "Could not switch browser tab. Try again.": "Browser-Tab konnte nicht gewechselt werden. Versuche es erneut.",
   "Zoom in": "Vergrößern",
-  "Zoom out": "Verkleinern"
+  "Zoom out": "Verkleinern",
+  "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.": "Dieses Konto verwendet ein älteres Einstellungsformat und kann mit dieser Version nicht geöffnet werden. Die vorhandenen Daten wurden beibehalten."
 }

@@ -1059,5 +1059,6 @@
   "Live browser page": "Page du navigateur en direct",
   "Could not switch browser tab. Try again.": "Impossible de changer d’onglet. Réessayez.",
   "Zoom in": "Agrandir",
-  "Zoom out": "Réduire"
+  "Zoom out": "Réduire",
+  "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.": "Ce compte utilise un ancien format de paramètres et ne peut pas être ouvert avec cette version. Ses données ont été conservées."
 }
