@@ -86,7 +86,9 @@ the layout, the content, or the features. Your Space grows with you.
 Watch your Agent browse directly in the conversation. The browser card updates with
 the current page and latest operation; open it for a closer look at the browser.
 
-<!-- Browser demo: add the GitHub user-attachments URL after the video is manually uploaded in a commit or PR comment. -->
+<p align="center">
+  <video src="https://github.com/user-attachments/assets/2493981c-54cb-4808-baf1-c2f9db8ee985" width="320" controls></video>
+</p>
 
 ## Demos
 
