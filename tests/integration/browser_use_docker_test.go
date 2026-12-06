@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,14 +10,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"go-bot/internal/config"
+	"go-bot/plugin"
 )
 
-func TestDockerBrowserSkillAndSessionIsolation(t *testing.T) {
+func TestDockerBrowserSkillIsolatedSessionsAndLivePluginStream(t *testing.T) {
 	if os.Getenv("RUN_DOCKER_INTEGRATION") != "1" {
 		t.Skip("set RUN_DOCKER_INTEGRATION=1 and HARNESS_TEST_HOST_IMAGE to the built Host image")
 	}
@@ -73,7 +76,8 @@ func TestDockerBrowserSkillAndSessionIsolation(t *testing.T) {
 		for _, item := range body.Input {
 			if item.Role == "user" && len(item.Content) > 0 &&
 				!strings.HasPrefix(item.Content[0].Text, "Time sampled") &&
-				!strings.HasPrefix(item.Content[0].Text, "Current runtime context.") {
+				!strings.HasPrefix(item.Content[0].Text, "Current runtime context.") &&
+				!strings.HasPrefix(item.Content[0].Text, "<system-reminder>") {
 				userMessage = item.Content[0].Text
 			}
 			if item.Type == "function_call_output" {
@@ -97,7 +101,7 @@ func TestDockerBrowserSkillAndSessionIsolation(t *testing.T) {
 				output = webCall("browser-skill", "skill", `{"name":"agent-browser"}`)
 			case outputs["browser-open"] == "":
 				check("browser-skill", "agent-browser skills get core")
-				output = shell("browser-open", "set -e; test -n \"$AGENT_BROWSER_SOCKET_DIR\"; printf '%s' \"$AGENT_BROWSER_SOCKET_DIR\" > /root/harness/browser-first-socket; agent-browser skills get core > /tmp/browser-core-fixture; grep -q 'agent-browser core' /tmp/browser-core-fixture; agent-browser --session shared open "+origin+"/page?side=first; agent-browser --session shared snapshot")
+				output = shell("browser-open", "set -e; test -n \"$AGENT_BROWSER_SOCKET_DIR\"; agent-browser skills get core > /tmp/browser-core-fixture; grep -q 'agent-browser core' /tmp/browser-core-fixture; agent-browser --session shared open "+origin+"/page?side=first; agent-browser --session shared snapshot")
 			case outputs["browser-interact"] == "":
 				check("browser-open", "Run report")
 				output = shell("browser-interact", `set -e
@@ -106,6 +110,7 @@ agent-browser --session shared click @e3
 agent-browser --session shared snapshot
 agent-browser --session shared screenshot browser-report.png
 agent-browser --session shared download @e4 browser-report.txt
+agent-browser --session shared tab new about:blank
 agent-browser --session extra open about:blank
 `)
 			default:
@@ -114,17 +119,25 @@ agent-browser --session extra open about:blank
 			}
 		case "Browser second":
 			if outputs["browser-second"] == "" {
-				output = shell("browser-second", "set -e; test \"$(cat /root/harness/browser-first-socket)\" != \"$AGENT_BROWSER_SOCKET_DIR\"; agent-browser --session shared open "+origin+"/page?side=second; agent-browser --session shared cookies; agent-browser --session shared snapshot; printf '%s' \"$AGENT_BROWSER_SOCKET_DIR\" > browser-second-socket; touch browser-second-file")
+				output = shell("browser-second", `set -e
+test -n "$AGENT_BROWSER_SOCKET_DIR"
+printf '%s' "$AGENT_BROWSER_SOCKET_DIR" > browser-dir
+agent-browser --session shared open about:blank
+agent-browser --session shared cookies > cookies-before.txt
+! grep -q first-only cookies-before.txt
+agent-browser --session shared open `+origin+`/page?side=second
+agent-browser --session shared snapshot
+touch browser-second-file
+printf 'isolated browser session'
+`)
 			} else {
-				if strings.Contains(outputs["browser-second"], "first-only") {
-					t.Error("browser cookies leaked between sessions")
-				}
+				check("browser-second", "isolated browser session")
 				check("browser-second", "Browser fixture")
 			}
 		case "Browser after archive":
 			if outputs["browser-survives"] == "" {
 				output = shell("browser-survives", `set -e
-test ! -d "$(cat /root/harness/browser-first-socket)"
+test -n "$AGENT_BROWSER_SOCKET_DIR"
 agent-browser --session shared snapshot
 `)
 			} else {
@@ -134,8 +147,9 @@ agent-browser --session shared snapshot
 			if outputs["browser-cold"] == "" {
 				output = shell("browser-cold", `set -e
 test -f browser-second-file
-test "$(cat browser-second-socket)" != "$AGENT_BROWSER_SOCKET_DIR"
-test -z "$(find "$AGENT_BROWSER_SOCKET_DIR" -type s -print -quit)"
+test "$(cat browser-dir)" = "$AGENT_BROWSER_SOCKET_DIR"
+test -n "$AGENT_BROWSER_SOCKET_DIR"
+agent-browser --session shared open about:blank
 printf "fresh browser session"
 `)
 			} else {
@@ -165,6 +179,7 @@ printf "fresh browser session"
 	c.Model.Main = config.MainModel{Provider: "custom", Name: "test-main", Protocol: "responses",
 		BaseURL: origin, Auth: "bearer", APIKey: "fixture-model-key", ContextWindow: config.ModelContextWindow}
 	manager := newFixtureManager(t, c)
+	seedFixtureAccount(t, ctx, c, manager.account, c.Model.Main, plugin.Settings{Packages: map[string]plugin.PackageSelection{}})
 	defer func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 30*time.Second)
 		defer stop()
@@ -235,11 +250,115 @@ printf "fresh browser session"
 	// Sessions already exist before CLI installation. Installation must prepare
 	// software while disabled; activation contributes the Skill without downloading.
 	manager.Exec(t, ctx, "sh", "-ec", "! command -v agent-browser")
+	// Catalog fetching is asynchronous at Host startup. Wait for its first snapshot.
+	for deadline := time.Now().Add(30 * time.Second); ; {
+		req, err := http.NewRequestWithContext(ctx, "GET", server.URL+"/v1/settings/plugins", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var view struct {
+			Catalog []struct {
+				ID string `json:"pluginId"`
+			} `json:"catalog"`
+		}
+		err = json.NewDecoder(res.Body).Decode(&view)
+		res.Body.Close()
+		ready := false
+		for _, entry := range view.Catalog {
+			ready = ready || entry.ID == "agent-browser"
+		}
+		if err == nil && ready {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("browser plugin catalog not ready: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
 	request("POST", "/v1/settings/plugins/packages", `{"pluginId":"agent-browser"}`, 200).Body.Close()
 	manager.Exec(t, ctx, "sh", "-ec", "agent-browser --version; test ! -e /root/harness/.dsh/plugins/profile/plugins.json")
+	if source := os.Getenv("HARNESS_TEST_BROWSER_PLUGIN_SOURCE"); source != "" {
+		for _, name := range []string{"index.mjs", "browser-sessions.mjs"} {
+			data, err := os.ReadFile(filepath.Join(source, "src", name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			manager.Exec(t, ctx, "node", "-e", "require('fs').writeFileSync(process.argv[1],process.argv[2])", "/root/harness/.dsh/plugins/profile/node_modules/@go-bot/plugin-agent-browser/src/"+name, string(data))
+		}
+	}
 	request("PUT", "/v1/settings/plugins/packages/%40go-bot%2Fplugin-agent-browser", `{"enabled":true}`, 200).Body.Close()
 
+	live := request("GET", "/v1/host/stream", "", 200)
+	defer live.Body.Close()
+	browserEvents := make(chan string, 512)
+	go func() {
+		scanner := bufio.NewScanner(live.Body)
+		scanner.Buffer(make([]byte, 4096), 16<<20)
+		for scanner.Scan() {
+			if data, ok := strings.CutPrefix(scanner.Text(), "data: "); ok && strings.Contains(data, `"plugin.event"`) {
+				select {
+				case browserEvents <- data:
+				default:
+				}
+			}
+		}
+	}()
+
 	send(first, "Browser first", "")
+	if os.Getenv("HARNESS_TEST_BROWSER_PLUGIN_SOURCE") != "" {
+		seen := map[string]bool{}
+		deadline := time.NewTimer(15 * time.Second)
+		defer deadline.Stop()
+		for !seen["session.added"] || !seen["command"] || !seen["result"] || !seen["frame"] {
+			select {
+			case data := <-browserEvents:
+				var envelope struct {
+					Data struct {
+						Message struct {
+							Type           string
+							AgentSessionID string `json:"agentSessionId"`
+							Event          struct {
+								Type, Action string
+							}
+						}
+					}
+				}
+				if json.Unmarshal([]byte(data), &envelope) != nil {
+					continue
+				}
+				message := envelope.Data.Message
+				if message.AgentSessionID != strings.TrimPrefix(first, "/v1/sessions/") {
+					t.Fatalf("browser event has wrong owner: %s", data)
+				}
+				if message.Type == "session.added" {
+					seen["session.added"] = true
+				}
+				if message.Event.Type == "frame" {
+					seen["frame"] = true
+				}
+				if message.Event.Action == "snapshot" || message.Event.Action == "click" || message.Event.Action == "fill" {
+					seen[message.Event.Type] = true
+				}
+			case <-deadline.C:
+				t.Fatalf("missing live browser plugin messages: %v", seen)
+			}
+		}
+	}
+
+	if os.Getenv("HARNESS_TEST_BROWSER_PLUGIN_SOURCE") != "" {
+		owner := strings.TrimPrefix(first, "/v1/sessions/")
+		body, _ := json.Marshal(map[string]any{"instanceId": "agent-browser", "channel": "browser", "message": map[string]string{"action": "select-tab", "agentSessionId": owner, "browserSession": "shared", "tabId": "t1"}})
+		request("POST", "/v1/host/plugins/streams/request", string(body), 200).Body.Close()
+	}
+
 	after := send(second, "Browser second", "")
 	for name, signature := range map[string]string{"browser-report.png": "\x89PNG", "browser-report.txt": "browser download fixture"} {
 		res := request("GET", first+"/files/content?path="+name, "", 200)
@@ -259,4 +378,8 @@ printf "fresh browser session"
 	}
 	send(second, "Browser after restart", after)
 	send(newSession(), "Built-in image generation disabled", "")
+	if os.Getenv("HARNESS_TEST_BROWSER_PLUGIN_SOURCE") != "" {
+		request("PUT", "/v1/settings/plugins/packages/%40go-bot%2Fplugin-agent-browser", `{"enabled":false}`, 200).Body.Close()
+		manager.Exec(t, ctx, "node", "-e", `const fs=require('fs');const deadline=Date.now()+10000;const timer=setInterval(()=>{if(!fs.readdirSync('/tmp/agent-browser').some(dir=>fs.existsSync('/tmp/agent-browser/'+dir+'/shared.pid'))){clearInterval(timer)}else if(Date.now()>deadline){process.exit(1)}},100)`)
+	}
 }

@@ -52,6 +52,7 @@ commands, use the guides above.
 | [Proactive assistance](proactive-discovery-plan.zh-CN.md) | Background context, wake decisions and main-chat delivery |
 | [Proactive experience evaluation](proactive-service-real-world-test-plan.zh-CN.md) | Planned week-long multi-session history and real-model observation from the user's perspective |
 | [Permissions and approvals](permission-parity-plan.zh-CN.md) | Per-session execution permissions and human approval |
+| [Live browser previews](browser-streaming.md) | Shared plugin browser sessions, RPC/SSE protocol and page-local cards |
 | [Host event stream](host-event-stream-plan.zh-CN.md) | Shared client stream and in-chat questions/approvals |
 | [Business plugin system](host-bridge-plugin-system-plan.zh-CN.md) | Cordis, asynchronous Host Bridge and Go core services |
 | [Default capability plugins](agent-browser-officecli-plugin-plan.zh-CN.md) | agent-browser/OfficeCLI installation, activation and Skills |

@@ -1049,5 +1049,15 @@
   "Advancing work in the background": "Arbeit wird im Hintergrund vorangebracht",
   "Waiting for new information or scheduled work": "Warten auf neue Informationen oder geplante Arbeit",
   "The last background run could not finish": "Der letzte Hintergrundlauf konnte nicht abgeschlossen werden",
-  "The last background run could not finish. It can resume after configuration or information changes.": "Der letzte Hintergrundlauf konnte nicht abgeschlossen werden. Nach Änderungen an Konfiguration oder Informationen kann er fortgesetzt werden."
+  "The last background run could not finish. It can resume after configuration or information changes.": "Der letzte Hintergrundlauf konnte nicht abgeschlossen werden. Nach Änderungen an Konfiguration oder Informationen kann er fortgesetzt werden.",
+  "Browser": "Browser",
+  "Collapse browser": "Browser einklappen",
+  "Expand browser": "Browser ausklappen",
+  "Close browser preview": "Browservorschau schließen",
+  "Browser tabs": "Browser-Tabs",
+  "Waiting for page…": "Warten auf die Seite…",
+  "Live browser page": "Live-Browserseite",
+  "Could not switch browser tab. Try again.": "Browser-Tab konnte nicht gewechselt werden. Versuche es erneut.",
+  "Zoom in": "Vergrößern",
+  "Zoom out": "Verkleinern"
 }

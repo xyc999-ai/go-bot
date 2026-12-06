@@ -1,18 +1,18 @@
 import { CompanionImage } from './Companion'
 import { SpaceCard } from './SpaceCard'
 import { useLocale } from './locale'
-import { useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { MarkdownText } from './MarkdownText'
 import { ChatVideo } from './ChatVideo'
 import { ChevronDown, CircleCheck, CircleX, Layers2 } from 'lucide-react-native'
-import { groupDisplayBlocks, messageBlocksForDisplay, type Message as Item, type ToolBlock, type Transcript } from '../../frontend/src/chat/transcript'
+import { groupDisplaySections, messageBlocksForDisplay, type Message as Item, type ToolBlock, type Transcript } from '../../frontend/src/chat/transcript'
 import { Controller } from './api'
 import { FileTile, Images, ImageTools, type Preview } from './MessageMedia'
 export type { Preview } from './MessageMedia'
 import { accent, edge, glass, Hint, ink, muted, s, userBubble } from './messageTheme'
 
-export function MessageView({ api, id, message, results, openImage, onOpenSpace, generating = false }: { api: Controller; id: string; message: Item; results: Transcript['toolResults']; openImage: (image: Preview) => void; generating?: boolean; onOpenSpace: (id: string) => void }) {
+export function MessageView({ api, id, message, results, openImage, onOpenSpace, generating = false, inlineAnchors, renderInline }: { api: Controller; id: string; message: Item; results: Transcript['toolResults']; openImage: (image: Preview) => void; generating?: boolean; inlineAnchors?: ReadonlySet<string>; renderInline?: (after: string) => ReactNode; onOpenSpace: (id: string) => void }) {
   const { t } = useLocale()
   if (message.role === 'notice') return <View style={styles.notice}><Hint>{message.blocks.map(block => block.type === 'text' ? t(block.text) : '').join(' ')}</Hint></View>
   const user = message.role === 'user'
@@ -22,7 +22,7 @@ export function MessageView({ api, id, message, results, openImage, onOpenSpace,
       {generating && <><ActivityIndicator size="small" color={accent} /><Text accessibilityLiveRegion="polite" style={s.caption}>{t('生成中') + '…'}</Text></>}
     </View>}
     <View style={[styles.content, user && styles.bubble]}>
-      {groupDisplayBlocks(messageBlocksForDisplay(message), results).map(block => {
+      {groupDisplaySections(messageBlocksForDisplay(message), results, inlineAnchors).map(section => <Fragment key={section.key}>{section.blocks.map(block => {
         if (block.type === 'space') return <SpaceCard key={block.id} space={block.space} onOpen={onOpenSpace} />
         if (block.type === 'text') return <View key={block.id}><MarkdownText text={block.text} /></View>
         if (block.type === 'video') return block.file.source === 'presented' && <ChatVideo key={block.id} api={api} sessionId={id} path={block.file.path} name={block.name} description={block.description} />
@@ -36,7 +36,7 @@ export function MessageView({ api, id, message, results, openImage, onOpenSpace,
         if (block.type === 'tool-group') return <Tools key={block.id} tools={block.tools} results={results} />
         if (block.type === 'image-tools') return <ImageTools key={block.id} tools={block.tools} images={block.images} results={results} api={api} sessionId={id} openImage={openImage} />
         return <Images key={block.id} images={block.images} api={api} sessionId={id} openImage={openImage} />
-      })}
+      })}{renderInline?.(section.after)}</Fragment>)}
     </View>
   </View>
 }

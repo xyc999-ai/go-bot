@@ -137,7 +137,8 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	if builtinImageGenerationEnabled {
 		builder.ImageGenerator = imageGeneration
 	}
-	native := &hostruntime.NativeHost{UserID: c.Host.AccountID, Mode: "host", StartedAt: time.Now().UTC(), ReserveScheduleModel: models.reserve}
+	pluginStreams := plugin.NewStreamHub()
+	native := &hostruntime.NativeHost{PluginStreams: pluginStreams, UserID: c.Host.AccountID, Mode: "host", StartedAt: time.Now().UTC(), ReserveScheduleModel: models.reserve}
 	var backgroundRef atomic.Pointer[backgroundService]
 	noteBackgroundChange := func() {
 		if background := backgroundRef.Load(); background != nil {
@@ -159,7 +160,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	defer mcpManager.Close()
 	extensions, err := plugins.NewManager(runCtx, plugins.ManagerConfig{
 		Directory: filepath.Join(dshHome, "plugins"),
-		Runtime: plugins.RuntimeConfig{UserID: c.Host.AccountID, HostID: c.Host.RunID, Authorization: commonAuthorization, Credentials: credentialStore, Main: "/usr/share/go-bot/cordis/src/main.mjs", Home: "/root", DSHHome: dshHome, MCP: mcpManager, Skills: builder.Skills, Workspace: root,
+		Runtime: plugins.RuntimeConfig{Streams: pluginStreams, UserID: c.Host.AccountID, HostID: c.Host.RunID, Authorization: commonAuthorization, Credentials: credentialStore, Main: "/usr/share/go-bot/cordis/src/main.mjs", Home: "/root", DSHHome: dshHome, MCP: mcpManager, Skills: builder.Skills, Workspace: root,
 			ProactiveChanged: func() error {
 				if background := backgroundRef.Load(); background != nil {
 					return background.changed()

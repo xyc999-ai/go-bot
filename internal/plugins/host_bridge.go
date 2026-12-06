@@ -63,6 +63,9 @@ type hostContribution struct {
 var bridgeInstanceName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,23}$`)
 
 func startHostBridge(ctx context.Context, c RuntimeConfig) (*hostBridge, error) {
+	if c.Streams == nil {
+		c.Streams = plugin.NewStreamHub()
+	}
 	if !filepath.IsAbs(c.Main) || !filepath.IsAbs(c.ProfileDir) {
 		return nil, errors.New("Host Bridge needs absolute entry and package paths")
 	}
@@ -161,7 +164,7 @@ func (r *hostBridge) handle(ctx context.Context, method string, raw json.RawMess
 		}
 		return map[string]any{"protocol": 1, "api": "1", "directory": r.config.ProfileDir,
 			"maxFrameBytes": maxFrame,
-			"capabilities":  []string{"info", "tools", "skills", "prompts", "credentials", "authorization", "mcp", "approvals", "questions"}}, nil
+			"capabilities":  []string{"info", "tools", "skills", "prompts", "credentials", "authorization", "mcp", "approvals", "questions", "streams"}}, nil
 	case "contribution.register":
 		var row hostContribution
 		if err := json.Unmarshal(raw, &row); err != nil {
@@ -182,6 +185,8 @@ func (r *hostBridge) handle(ctx context.Context, method string, raw json.RawMess
 		return nil, r.remove(input.ID, input.Owner)
 	case "host.invoke":
 		return r.invokeHost(ctx, raw)
+	case "stream.publish":
+		return nil, r.publishStream(raw)
 	case "runtime.log":
 		var input struct {
 			Level   string `json:"level"`
@@ -217,6 +222,8 @@ func (r *hostBridge) register(ctx context.Context, row *hostContribution) error 
 		err = validateHostPrompt(row)
 	case "skill", "skill-directory", "skill-provider":
 		err = validateHostSkill(row)
+	case "stream":
+		err = validateHostStream(row)
 	case "authorization":
 		err = validateHostAuthorization(row)
 	case "mcp":
@@ -240,6 +247,12 @@ func (r *hostBridge) register(ctx context.Context, row *hostContribution) error 
 	row.ctx, row.cancel = context.WithCancel(context.Background())
 	r.registrations[row.ID] = row
 	r.mu.Unlock()
+	if row.Kind == "stream" {
+		if err := r.registerStream(row); err != nil {
+			_ = r.remove(row.ID, row.Owner)
+			return err
+		}
+	}
 	if row.Kind == "authorization" || row.Kind == "mcp" {
 		var cleanup func(context.Context) error
 		var err error

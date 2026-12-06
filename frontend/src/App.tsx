@@ -1,3 +1,4 @@
+import { BrowserEvents } from './browser/store'
 import { BrowserSpaceMedia } from './spaces/browserMedia'
 import { CompanionPicker } from './companions/Companion'
 import { SpaceCache } from './spaces/cache'
@@ -67,6 +68,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
  const spaceRequest = useCallback(<T,>(path: string, options?: RequestInit) => request<T>(path, options, userId), [userId])
   const [spaceCache] = useState(() => new SpaceCache(spaceRequest, browserSpaceStorage(window.location.origin + '/' + userId), new BrowserSpaceMedia(window.location.origin + '/' + userId, userId, spaceRequest)))
   if (spaceCache.media) spaceCache.media.translate = t
+  const [browserEvents] = useState(() => new BrowserEvents(input => request('/v1/host/plugins/streams/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }, userId)))
   const [transcriptCache] = useState(() => new TranscriptCache((id, sid, seq, replay, time) => { void spaceCache.shown(id, sid, seq, replay, time).catch(() => {}) }))
   const [, updateSummaries] = useState(0)
   const [settingsPage, setSettingsPage] = useState(currentSettings)
@@ -173,7 +175,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
   useEffect(() => {
     if (!hostReady) return
     const connection = new HostConnection(transcriptCache, (cursors, signal, opened, receive) =>
-      readHostStream(userId, cursors, signal, opened, receive))
+      readHostStream(userId, cursors, signal, opened, receive), event => browserEvents.receive(event))
     let refreshTimer: ReturnType<typeof setTimeout> | undefined
     const unsubscribe = transcriptCache.subscribe('@sessions', () => {
       clearTimeout(refreshTimer)
@@ -480,7 +482,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
         <button className="text-button" onClick={showPlugins}>{t('View plugins')}</button>
       </div>}
       {modelRequired && <ModelRequiredDialog onClose={() => setModelRequired(false)} onSettings={() => { setModelRequired(false); showSettings() }} />}
-      {hostReady && <Chat onOpenSpace={id => showSpaces(id, false)} hidden={settingsOpen} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onPlugins={showPlugins} isMain={selected === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={selected ?? 'welcome'} id={selected}
+      {hostReady && <Chat browserEvents={browserEvents} onOpenSpace={id => showSpaces(id, false)} hidden={settingsOpen} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onPlugins={showPlugins} isMain={selected === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={selected ?? 'welcome'} id={selected}
         onOpenMenu={toggleChats} onAccepted={markTitle} onUnavailable={unavailable} onTitleRefresh={() => { void refresh() }} />}
       {hostReady && <HostFiles userId={userId} open={filesOpen} overlay={filesOverlay} onClose={closeFiles} />}
     </div></SpaceCacheContext.Provider>

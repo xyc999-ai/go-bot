@@ -1,3 +1,4 @@
+import { BrowserEvents } from '../frontend/src/browser/store'
 import { MobileSpaceMedia, SpaceMediaViewer } from './src/spaceMedia'
 import { CompanionProvider, CompanionImage } from './src/Companion'
 import { SpaceCache } from '../frontend/src/spaces/cache'
@@ -132,6 +133,7 @@ function Main() {
 
 function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => void }) {
   const [spaceCache] = useState(() => new SpaceCache((path, options) => api.request(path, options), mobileSpaceStorage(api.profile.server + '/' + api.profile.account), new MobileSpaceMedia(api)))
+  const [browserEvents] = useState(() => new BrowserEvents(input => api.request('/v1/host/plugins/streams/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })))
   const [transcriptCache] = useState(() => new TranscriptCache((id, sid, seq, replay, time) => { void spaceCache.shown(id, sid, seq, replay, time).catch(() => {}) }))
   const { t } = useLocale()
   if (spaceCache.media) spaceCache.media.translate = t
@@ -182,7 +184,7 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
 
   useEffect(() => {
     const connection = new HostConnection(transcriptCache, (cursors, signal, opened, receive) =>
-      api.hostStream(cursors, signal, opened, receive))
+      api.hostStream(cursors, signal, opened, receive), event => browserEvents.receive(event))
     if (AppState.currentState !== 'background') connection.start()
     const listener = AppState.addEventListener('change', state => {
       if (state === 'background') connection.stop()
@@ -235,7 +237,7 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
     <View style={{ flex: 1, borderTopLeftRadius: navigationVisible ? 24 : 0, borderBottomLeftRadius: navigationVisible ? 24 : 0, overflow: 'hidden' }}>
     <View collapsable={false} style={styles.pages} accessibilityElementsHidden={navigationVisible} importantForAccessibility={navigationVisible ? 'no-hide-descendants' : 'auto'}>
     <Animated.View style={{ flex: 1, flexDirection: 'row', width: width * 2, transform: [{ translateX: Animated.multiply(pagePosition, -width) }] }}>
-      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'chat' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'chat'} importantForAccessibility={tab === 'chat' ? 'auto' : 'no-hide-descendants'}><View style={{ flex: 1, display: spaceId || spaceMarketOpen ? 'none' : 'flex' }}><Chat onOpenSpace={setSpaceId} api={api} cache={transcriptCache} id={session ?? ''} active={tab === 'chat' && !spaceId && !spaceMarketOpen && !navigationVisible} bottomInset={bottomInset} openPlugins={openPlugins}
+      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'chat' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'chat'} importantForAccessibility={tab === 'chat' ? 'auto' : 'no-hide-descendants'}><View style={{ flex: 1, display: spaceId || spaceMarketOpen ? 'none' : 'flex' }}><Chat browserEvents={browserEvents} onOpenSpace={setSpaceId} api={api} cache={transcriptCache} id={session ?? ''} active={tab === 'chat' && !spaceId && !spaceMarketOpen && !navigationVisible} bottomInset={bottomInset} openPlugins={openPlugins}
         preparation={preparation} retryPreparation={() => void prepare()} resolving={session === undefined} lookupError={lookupError} retryLookup={() => setLookupAttempt(value => value + 1)}
         selectSession={setSession} onUnavailable={unavailable} openModelSettings={openModelSettings} /></View>
         {spaceMarketOpen && <SpaceMarket active={tab === 'chat' && !navigationVisible} bottomInset={bottomInset} onExit={() => setSpaceMarketOpen(false)} />}

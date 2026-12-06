@@ -13,6 +13,7 @@ import (
 	"go-bot/harness/assembly"
 	"go-bot/harness/schedule"
 	"go-bot/harness/session"
+	"go-bot/plugin"
 )
 
 var (
@@ -29,6 +30,7 @@ var (
 // storage and initial cwd. Child Agents remain inside their parent's runtime.
 // Admission is serialized, while active Session turns run independently.
 type NativeHost struct {
+	PluginStreams        *plugin.StreamHub
 	PrepareMain          func(context.Context, string, string) error
 	MainReady            func(context.Context, string) error
 	mainSessionID        string

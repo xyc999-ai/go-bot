@@ -16,9 +16,10 @@ const builtinPrefix = 'cordis:go-bot:'
 // Cordis owns entries, dependencies, fibers and disposal. The adapter only
 // resolves packages and translates calls; it does not own another plugin tree.
 export class HostRuntime {
-  constructor({ directory, call, loadPackage, onLog = () => {} }) {
+  constructor({ directory, call, loadPackage, notify = () => {}, onLog = () => {} }) {
     this.directory = directory
     this.call = call
+    this.sendNotification = notify
     this.loadPackage = loadPackage ?? (async name => {
       const value = await readManifest(directory, name)
       return { ...value, module: await import(pathToFileURL(value.entry).href) }

@@ -1,5 +1,5 @@
 import { SpaceCard } from '../../../../frontend/src/spaces/SpaceCard'
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useLocale } from '../locale'
 import { Check, ChevronLeft, ChevronRight, CircleAlert, Download, Image as Picture, LoaderCircle, RotateCcw, Terminal, Wrench, X } from 'lucide-react'
 import { MarkdownText } from './MarkdownText'
@@ -8,11 +8,11 @@ export { MarkdownText } from './MarkdownText'
 import { fetchChatFile } from '../api/controller'
 import { HarnessAvatar } from '../HarnessAvatar'
 import { FileIcon } from '../files/FileIcon'
-import { groupDisplayBlocks, messageBlocksForDisplay, messageText, type ChatImage, type FileRef, type Message, type ToolBlock, type Transcript } from './transcript'
+import { groupDisplaySections, messageBlocksForDisplay, messageText, type ChatImage, type FileRef, type Message, type ToolBlock, type Transcript } from './transcript'
 
 type SessionAddress = { userId: string; sessionId?: string }
 
-export function MessageBubble({ message, tools, onOpenSpace, ...address }: SessionAddress & { message: Message; tools: Transcript['toolResults']; onOpenSpace: (id: string) => void }) {
+export function MessageBubble({ message, tools, onOpenSpace, inlineAnchors, renderInline, ...address }: SessionAddress & { message: Message; inlineAnchors?: ReadonlySet<string>; renderInline?: (after: string) => ReactNode; tools: Transcript['toolResults']; onOpenSpace: (id: string) => void }) {
   const { t } = useLocale()
   if (message.role === 'notice') return <p className="chat-status">{t(messageText(message))}</p>
   const isAssistant = message.role === 'assistant'
@@ -20,7 +20,7 @@ export function MessageBubble({ message, tools, onOpenSpace, ...address }: Sessi
     <article className={'message ' + (isAssistant ? 'assistant-message' : 'user-message')}>
       {isAssistant && <div className="assistant-identity"><HarnessAvatar className="reply-mark" /><span>Go Bot</span></div>}
       <div className={isAssistant ? 'message-blocks markdown' : 'message-blocks'}>
-        {groupDisplayBlocks(messageBlocksForDisplay(message), tools).map(block => {
+        {groupDisplaySections(messageBlocksForDisplay(message), tools, inlineAnchors).map(section => <Fragment key={section.key}>{section.blocks.map(block => {
           switch (block.type) {
             case 'space':
               return <SpaceCard key={block.id} space={block.space} onOpen={onOpenSpace} t={t} />
@@ -41,7 +41,7 @@ export function MessageBubble({ message, tools, onOpenSpace, ...address }: Sessi
                 {block.images.map(image => <ImageBlock key={image.id} image={image} {...address} />)}
               </ImageStrip>
           }
-        })}
+        })}{renderInline?.(section.after)}</Fragment>)}
       </div>
     </article>
   )

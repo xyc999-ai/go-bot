@@ -337,5 +337,15 @@
   "助手未能完成回复。": "The agent could not finish its reply.",
   "保存": "Save",
   "收起会话列表": "Close sidebar",
-  "无法读取空间，点击重试": "Could not load spaces. Tap to retry."
+  "无法读取空间，点击重试": "Could not load spaces. Tap to retry.",
+  "浏览器": "Browser",
+  "收起浏览器": "Collapse browser",
+  "展开浏览器": "Expand browser",
+  "关闭浏览器预览": "Close browser preview",
+  "浏览器标签页": "Browser tabs",
+  "等待页面…": "Waiting for page…",
+  "浏览器实时页面": "Live browser page",
+  "无法切换浏览器标签页，请重试。": "Could not switch browser tab. Try again.",
+  "放大": "Zoom in",
+  "缩小": "Zoom out"
 }

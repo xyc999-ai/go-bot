@@ -1049,5 +1049,15 @@
   "Advancing work in the background": "正在背景推進工作",
   "Waiting for new information or scheduled work": "等待新資訊或後續推進",
   "The last background run could not finish": "上次背景執行未能完成",
-  "The last background run could not finish. It can resume after configuration or information changes.": "上次背景執行未能完成。設定恢復或有新資訊後，可以繼續執行。"
+  "The last background run could not finish. It can resume after configuration or information changes.": "上次背景執行未能完成。設定恢復或有新資訊後，可以繼續執行。",
+  "Browser": "瀏覽器",
+  "Collapse browser": "收合瀏覽器",
+  "Expand browser": "展開瀏覽器",
+  "Close browser preview": "關閉瀏覽器預覽",
+  "Browser tabs": "瀏覽器分頁",
+  "Waiting for page…": "等待頁面…",
+  "Live browser page": "瀏覽器即時頁面",
+  "Could not switch browser tab. Try again.": "無法切換瀏覽器分頁，請重試。",
+  "Zoom in": "放大",
+  "Zoom out": "縮小"
 }

@@ -15,6 +15,7 @@ import (
 	"go-bot/harness/interaction"
 	"go-bot/harness/session"
 	"go-bot/internal/hostruntime"
+	"go-bot/plugin"
 )
 
 func TestHostStreamPublishesExtensionInvalidationWithoutASession(t *testing.T) {
@@ -142,6 +143,67 @@ func TestHostStreamValidatesSessionCursorsBeforeOpeningAudience(t *testing.T) {
 		streamHostEvents(out, httptest.NewRequest(http.MethodGet, "/v1/host/stream?"+query, nil), host)
 		if out.Code != http.StatusBadRequest {
 			t.Fatalf("%s: status %d", query, out.Code)
+		}
+	}
+}
+
+func TestHostSSEForwardsPluginMetadataAndLiveFramesWithoutChat(t *testing.T) {
+	hub := plugin.NewStreamHub()
+	unregister := hub.Register("browser", plugin.StreamEvent{Plugin: "agent-browser", InstanceID: "browser", Channel: "browser"}, nil)
+	defer unregister()
+	host := &hostruntime.NativeHost{PluginStreams: hub}
+	server := httptest.NewServer(NewNativeHostHTTP(host, NativeWorkerHTTPOptions{}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", server.URL+"/v1/host/stream", nil)
+	res, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	reader := bufio.NewScanner(res.Body)
+	next := func(want string) {
+		t.Helper()
+		for reader.Scan() {
+			data, ok := strings.CutPrefix(reader.Text(), "data: ")
+			if !ok {
+				continue
+			}
+			var event hostStreamEvent
+			if json.Unmarshal([]byte(data), &event) != nil || event.Type != "plugin.event" {
+				continue
+			}
+			if event.SessionID != "" {
+				t.Fatal("plugin event attached to chat")
+			}
+			if strings.Contains(data, want) {
+				return
+			}
+		}
+		t.Fatalf("missing %s: %v", want, reader.Err())
+	}
+	hub.Publish("browser", json.RawMessage(`{"type":"session.added","agentSessionId":"chat","browserSession":"travel"}`))
+	next("session.added")
+	hub.Publish("browser", json.RawMessage(`{"type":"session.event","session":"travel","event":{"type":"frame","data":"YWJj"}}`))
+	next("YWJj")
+}
+
+func TestPluginStreamClientRequestsAreGenericAndBounded(t *testing.T) {
+	hub := plugin.NewStreamHub()
+	stop := hub.Register("registered", plugin.StreamEvent{InstanceID: "one", Channel: "preview"}, func(ctx context.Context, input json.RawMessage) (json.RawMessage, error) {
+		return json.RawMessage(`{"accepted":true}`), nil
+	})
+	defer stop()
+	handler := NewNativeHostHTTP(&hostruntime.NativeHost{PluginStreams: hub}, NativeWorkerHTTPOptions{})
+	for _, tc := range []struct {
+		body   string
+		status int
+	}{{`{"instanceId":"one","channel":"preview","message":{"action":"select"}}`, 200}, {`{"instanceId":"other","channel":"preview","message":{}}`, 502}, {`{}`, 400}} {
+		out := httptest.NewRecorder()
+		handler.ServeHTTP(out, httptest.NewRequest("POST", plugin.StreamRequestPath, strings.NewReader(tc.body)))
+		if out.Code != tc.status {
+			t.Fatal(out.Code, out.Body.String())
 		}
 	}
 }

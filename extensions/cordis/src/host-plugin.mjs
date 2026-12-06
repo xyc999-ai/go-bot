@@ -52,6 +52,41 @@ export class HostService extends Service {
 
   info() { return this.invoke(this.ctx, 'info', 'get') }
 
+  get streams() {
+    const ctx = this.ctx
+    return { register: async definition => {
+      const owner = ownerOf(ctx, this.runtime.root.loader)
+      if (definition.request !== undefined && typeof definition.request !== 'function') fail('INVALID_ARGUMENT', 'Stream request must be a function')
+      const callbacks = definition.request ? { request: definition.request } : {}
+      const registration = await this.register(ctx, 'stream', { name: definition.name }, callbacks)
+      let closed = false, sending = false
+      const queue = []
+      const flush = async () => {
+        if (sending) return
+        sending = true
+        try {
+          while (queue.length && !closed && !owner.signal.aborted) {
+            await this.runtime.sendNotification('stream.publish', { owner: owner.id, registrationId: registration.id, message: queue.shift().message })
+          }
+        } catch (error) { queue.length = 0; this.runtime.onLog({ type: 'warn', args: ['Plugin stream send failed', String(error?.message ?? error)] }) }
+        finally { sending = false }
+      }
+      ctx.effect(() => () => { closed = true; queue.length = 0 }, 'Plugin stream publisher')
+      return Object.freeze({ ...registration, dispose: async () => { closed = true; queue.length = 0; await registration.dispose() }, publish: (message, options = {}) => {
+        if (closed || owner.signal.aborted) return
+        assertJSON(message)
+        // Publishers may coalesce replaceable observations without delaying other RPC calls.
+        if (options.replaceKey) {
+          const previous = queue.findIndex(item => item.key === options.replaceKey)
+          if (previous >= 0) queue.splice(previous, 1)
+        }
+        if (queue.length >= 32) queue.shift()
+        queue.push({ key: options.replaceKey, message: structuredClone(message) })
+        void flush()
+      } })
+    } }
+  }
+
   get proactive() {
     const ctx = this.ctx
     return {

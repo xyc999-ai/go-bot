@@ -1049,5 +1049,15 @@
   "Advancing work in the background": "Travail en cours en arrière-plan",
   "Waiting for new information or scheduled work": "En attente de nouvelles informations ou du travail prévu",
   "The last background run could not finish": "La dernière exécution en arrière-plan n’a pas abouti",
-  "The last background run could not finish. It can resume after configuration or information changes.": "La dernière exécution en arrière-plan n’a pas abouti. Elle peut reprendre après un changement de configuration ou d’informations."
+  "The last background run could not finish. It can resume after configuration or information changes.": "La dernière exécution en arrière-plan n’a pas abouti. Elle peut reprendre après un changement de configuration ou d’informations.",
+  "Browser": "Navigateur",
+  "Collapse browser": "Réduire le navigateur",
+  "Expand browser": "Développer le navigateur",
+  "Close browser preview": "Fermer l’aperçu du navigateur",
+  "Browser tabs": "Onglets du navigateur",
+  "Waiting for page…": "En attente de la page…",
+  "Live browser page": "Page du navigateur en direct",
+  "Could not switch browser tab. Try again.": "Impossible de changer d’onglet. Réessayez.",
+  "Zoom in": "Agrandir",
+  "Zoom out": "Réduire"
 }

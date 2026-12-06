@@ -1,6 +1,6 @@
 import { RuntimeError } from './errors.mjs'
 
-export const MAX_FRAME = 1 << 20
+export const MAX_FRAME = 16 << 20
 const classifiedRemoteErrors = new WeakSet()
 
 export class Peer {
@@ -49,7 +49,7 @@ export class Peer {
   async #send(message) {
     if (this.#closed) throw new Error('Host connection closed')
     const bytes = Buffer.from(JSON.stringify(message) + '\n')
-    if (bytes.length > MAX_FRAME) throw new Error('Extension frame exceeds 1 MiB')
+    if (bytes.length > MAX_FRAME) throw new Error('Extension frame exceeds 16 MiB')
     await new Promise((resolve, reject) => this.socket.write(bytes, error => error ? reject(error) : resolve()))
   }
 
@@ -58,7 +58,7 @@ export class Peer {
     while (true) {
       const end = this.#buffer.indexOf(10)
       if (end < 0) break
-      if (end + 1 > MAX_FRAME) return this.close(new Error('Extension frame exceeds 1 MiB'))
+      if (end + 1 > MAX_FRAME) return this.close(new Error('Extension frame exceeds 16 MiB'))
       const frame = this.#buffer.subarray(0, end)
       this.#buffer = this.#buffer.subarray(end + 1)
       let message
@@ -66,7 +66,7 @@ export class Peer {
       if (!message || message.jsonrpc !== '2.0') return this.close(new Error('Invalid extension RPC envelope'))
       this.#dispatch(message)
     }
-    if (this.#buffer.length >= MAX_FRAME) this.close(new Error('Extension frame exceeds 1 MiB'))
+    if (this.#buffer.length >= MAX_FRAME) this.close(new Error('Extension frame exceeds 16 MiB'))
   }
 
   #dispatch(message) {

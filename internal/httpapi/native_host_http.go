@@ -14,6 +14,7 @@ import (
 	"go-bot/harness/schedule"
 	"go-bot/harness/session"
 	"go-bot/internal/hostruntime"
+	"go-bot/plugin"
 
 	"github.com/google/uuid"
 )
@@ -33,6 +34,10 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 	var historyCache coldHistoryCache
 	publicHandlers := make(map[string]cached)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == plugin.StreamRequestPath {
+			requestPluginStream(w, r, host)
+			return
+		}
 		if r.Method == http.MethodGet && r.URL.Path == "/v1/host/stream" {
 			streamHostEvents(w, r, host)
 			return

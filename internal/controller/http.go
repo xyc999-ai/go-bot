@@ -178,6 +178,7 @@ func (m *Manager) hostHTTP(w http.ResponseWriter, r *http.Request, id string) {
 	switch {
 	case (r.URL.Path == hostFilesPath && r.Method == http.MethodGet) ||
 		(r.URL.Path == "/v1/host/stream" && r.Method == http.MethodGet) ||
+		(r.URL.Path == plugin.StreamRequestPath && r.Method == http.MethodPost) ||
 		r.URL.Path == "/v1/host/schedules" || strings.HasPrefix(r.URL.Path, "/v1/host/schedules/"):
 		m.forward(w, r, id)
 		return

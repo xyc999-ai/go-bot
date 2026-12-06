@@ -27,7 +27,7 @@ Serve a custom browser UI from the same origin as the Controller API, or use the
 | POST /v1/sessions/{id}/messages | JSON content or multipart content/files/images |
 | GET /v1/sessions/{id}/events?after=&limit= | Durable events and nextCursor for active or cold sessions |
 | GET /v1/sessions/{id}/transcript?before=&limit= | Web transcript, paged by whole turns for active and cold sessions |
-| GET /v1/host/stream?cursors= | One account Host SSE per client, multiplexing all session chat events and task catalog changes |
+| GET /v1/host/stream?cursors= | One account Host SSE per client, multiplexing session chat events, task catalog changes and transient plugin UI streams |
 | GET /v1/sessions/{id}/stream?view=chat | Optional single-session chat projection for specialized clients; bundled clients use the Host stream |
 | GET /v1/sessions/{id}/stream | Native SSE, with `Last-Event-ID` or `after` for both views |
 | POST /v1/sessions/{id}/queue/{messageId}/steer | Move one queued user message into the current turn's next step |
@@ -518,3 +518,7 @@ Base URLs include the API prefix, such as `/v1`, but exclude `/messages` or
 Space metadata includes a display `title` and business `type`: dashboard, travel, shopping, reading, work, finance, health, game or other (default). Create/update accept `type`; clients map it to navigation icons without backend icon-library dependencies. Names retain their original language, and renaming does not infer a new type.
 
 Personal web applications are built by the Agent's ordinary project tooling and published as complete static directories through the native space tool. The Host stores application files on disk; SQLite retains platform metadata, business JSON and SDK-upload processing state. Web/desktop render isolated frames and mobile uses WebView. Application-owned assets follow normal relative URLs, while SDK uploads remain independent runtime resources. Projects live under workspaces/spaces with shared node_modules and no chat binding. There are no candidate builds, release versions, rollback, backup subsystem, Agent actions, timed refresh or management page. The Host preinstalls React 19.3.1, Three.js 0.187.0 and ordinary development tools. See [implementation](spaces-implementation.zh-CN.md) and [developer reference](../internal/host/skills/space-builder/references/platform.md).
+
+Live plugin observations use Host SSE `plugin.event` envelopes, separate from chat
+history and cursors. See [live browser previews](browser-streaming.md) for the
+browser protocol and card lifecycle.
