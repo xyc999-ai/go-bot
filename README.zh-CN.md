@@ -77,7 +77,9 @@ Go Bot 会记住与你交流的背景，持续关注你关心的事，并主动�
 在会话中实时查看 Agent 的浏览器操作。浏览器卡片同步展示当前页面和最新操作，
 点开卡片还可以查看浏览器详情。
 
-https://github.com/user-attachments/assets/879abb27-d2da-4420-a4f1-a8857f182d8a
+<p align="center">
+  <video src="https://github.com/user-attachments/assets/879abb27-d2da-4420-a4f1-a8857f182d8a" width="320" controls></video>
+</p>
 
 ## 演示
 
