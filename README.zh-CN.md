@@ -78,7 +78,7 @@ Go Bot 会记住与你交流的背景，持续关注你关心的事，并主动�
 点开卡片还可以查看浏览器详情。
 
 <p align="center">
-  <video src="https://github.com/user-attachments/assets/d128e1d3-43a7-424e-ae7b-b465eb8cf94a" width="320" controls></video>
+  <video src="https://github.com/user-attachments/assets/879abb27-d2da-4420-a4f1-a8857f182d8a" width="320" controls></video>
 </p>
 
 ## 演示

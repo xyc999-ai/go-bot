@@ -87,7 +87,7 @@ Watch your Agent browse directly in the conversation. The browser card updates w
 the current page and latest operation; open it for a closer look at the browser.
 
 <p align="center">
-  <video src="https://github.com/user-attachments/assets/d128e1d3-43a7-424e-ae7b-b465eb8cf94a" width="320" controls></video>
+  <video src="https://github.com/user-attachments/assets/879abb27-d2da-4420-a4f1-a8857f182d8a" width="320" controls></video>
 </p>
 
 ## Demos
