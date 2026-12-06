@@ -86,10 +86,6 @@ the layout, the content, or the features. Your Space grows with you.
 Watch your Agent browse directly in the conversation. The browser card updates with
 the current page and latest operation; open it for a closer look at the browser.
 
-<p align="center">
-  <video src="https://github.com/user-attachments/assets/d128e1d3-43a7-424e-ae7b-b465eb8cf94a" width="320" controls></video>
-</p>
-
 ## Demos
 
 The demos replay saved real conversations and their original deliverables in the current clients.
