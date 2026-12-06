@@ -80,5 +80,9 @@ export function useImagePreviewGesture(options: Options) {
       onPanResponderTerminationRequest: () => false,
     })
   }, [offset, zoom, pan])
-  return { panHandlers: responder.panHandlers, offset, zoom, pan }
+  const setScale = (value: number) => {
+    const scale = Math.max(1, imageZoom(value)), p = imagePan(position.current.x, position.current.y, scale, current.current.image, current.current.viewport)
+    position.current = { scale, ...p }; offset.setValue(0); zoom.setValue(scale); pan.setValue(p)
+  }
+  return { panHandlers: responder.panHandlers, offset, zoom, pan, setScale }
 }

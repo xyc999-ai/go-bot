@@ -24,6 +24,7 @@ type MCPManager interface {
 	StartAuthorization(context.Context, string) (mcpconfig.OAuthAttemptView, error)
 }
 type RuntimeConfig struct {
+	Streams          *plugin.StreamHub
 	UserID           string
 	HostID           string
 	Node             string

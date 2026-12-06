@@ -35,7 +35,8 @@ market. See [catalog maintenance](../catalog/README.md) for publishing a real
 business plugin to that list. Development examples are not market products;
 arbitrary source inspection and full settings application are Host-private.
 
-All Go methods return Promises, including registration and queries. Await required
+Go requests return Promises, including registration and queries. Live stream
+`publish()` is a fire-and-forget notification and returns `void`. Await required
 registrations during `apply`. Registrations are accepted individually; Cordis
 withdraws their resources on disposal or initialization failure. This is not an
 atomic batch activation or a rollback of external side effects.
@@ -192,3 +193,37 @@ API. Web retains the ordinary text prompt. The CLI still owns token exchange, re
 existing PKCE implementation where provided. The receiver expires after five minutes and closes on
 cancel or panel disposal. Failed or cancelled attempts can be restarted with a
 fresh login URL. Do not put codes, callback answers or tokens in notices or logs.
+
+## Live client streams
+
+Plugins can publish transient UI observations through the existing RPC and Host
+SSE connection. These messages do not enter Agent context or conversation history.
+
+```ts
+const stream = await ctx.host.streams.register({
+  name: 'browser',
+})
+stream.publish({ type: 'session.added', agentSessionId: 'chat-id', browserSession: 'travel' })
+stream.publish(frame, { replaceKey: 'frame/travel' })
+```
+
+Registration is asynchronous; `publish()` returns `void` and sends a JSON-RPC
+notification without a response. Clients receive live pushes without initialization
+queries or snapshots. The Host attaches the plugin package,
+instance ID and channel to `plugin.event` data and forwards the JSON unchanged.
+Disposal emits `{type:'stream.closed'}`. Plugins own upstream connections and
+resource cleanup; clients own interpretation and presentation.
+
+Messages, including the RPC envelope, must fit within 16 MiB. Pending sends and
+SSE readers have bounded queues; slow consumers may miss observations. A
+`replaceKey` replaces a pending observation with the latest one for that key.
+There is no durable replay or delivery acknowledgement. Use ordinary tool
+results or the appropriate persistent service when that guarantee is needed.
+
+A stream may also provide `request(message, {signal})` for explicit client
+interactions. The existing Controller forwards
+`POST /v1/host/plugins/streams/request` with `{instanceId, channel, message}` to
+that live callback. Input is bounded to 64 KiB and callbacks have a 15 second
+request deadline. The plugin validates its own actions and resource ownership;
+the generic Host transport does not interpret UI commands. Browser tab selection
+uses this callback, while its real-time messages remain response-free pushes.

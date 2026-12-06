@@ -13,7 +13,11 @@ export class HostConnection {
   private wait = 500
   private cache: TranscriptCache
   private read: HostStreamReader
-  constructor(cache: TranscriptCache, read: HostStreamReader) { this.cache = cache; this.read = read }
+  private pluginEvent?: (data: unknown) => void
+  constructor(cache: TranscriptCache, read: HostStreamReader, pluginEvent?: (data: unknown) => void) {
+    this.pluginEvent = pluginEvent
+    this.cache = cache; this.read = read
+  }
   start() {
     if (!this.stopped) return
     this.stopped = false
@@ -37,7 +41,10 @@ export class HostConnection {
         this.cache.connection(false)
         this.cache.receive({ type: 'sessions.changed', data: {} })
       }, (kind, data) => {
-        if (!controller.signal.aborted && kind === 'host') this.cache.receive(data as HostEvent)
+        if (!controller.signal.aborted && kind === 'host') {
+          if ((data as HostEvent).type === 'plugin.event') this.pluginEvent?.((data as HostEvent).data)
+          else this.cache.receive(data as HostEvent)
+        }
       })
     } catch {
       // HTTP reads and mutations surface actionable errors. This connection

@@ -21,13 +21,14 @@ const peer = new Peer(socket, async (method, params, signal) => {
 
 const ready = (async () => {
   const initialized = await peer.call('bridge.initialize', { protocol: 1, api: '1' })
-  const services = ['info', 'tools', 'skills', 'prompts', 'credentials', 'authorization', 'mcp', 'approvals', 'questions']
+  const services = ['info', 'tools', 'skills', 'prompts', 'credentials', 'authorization', 'mcp', 'approvals', 'questions', 'streams']
   if (initialized?.protocol !== 1 || initialized?.api !== '1' || initialized.maxFrameBytes !== MAX_FRAME ||
       !Array.isArray(initialized.capabilities) || services.some(name => !initialized.capabilities.includes(name))) {
     throw new RuntimeError('INCOMPATIBLE_PLUGIN', 'Unsupported Host protocol or capabilities')
   }
   runtime = await HostRuntime.create({ directory: initialized.directory,
     call: (method, input, signal, options) => peer.call(method, input, signal, options),
+    notify: (method, params) => peer.notify(method, params),
     onLog: record => peer.notify('runtime.log', { level: record.type, message: record.args.map(String).join(' ') }).catch(() => {}),
   })
   return runtime

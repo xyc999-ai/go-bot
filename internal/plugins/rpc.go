@@ -15,7 +15,7 @@ import (
 	"go-bot/plugin"
 )
 
-const maxFrame = 1 << 20
+const maxFrame = 16 << 20
 
 var errDisconnected = &plugin.Error{Code: "RUNTIME_DISCONNECTED", Message: "Extension runtime disconnected; an in-flight operation may have an unknown outcome."}
 
@@ -141,7 +141,7 @@ func (p *peer) send(message frame) error {
 		return err
 	}
 	if len(data)+1 > maxFrame {
-		return errors.New("extension RPC frame exceeds 1 MiB")
+		return errors.New("extension RPC frame exceeds 16 MiB")
 	}
 	p.writeMu.Lock()
 	defer p.writeMu.Unlock()

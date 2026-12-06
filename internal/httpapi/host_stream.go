@@ -12,6 +12,7 @@ import (
 	"go-bot/harness/permission"
 	"go-bot/harness/session"
 	"go-bot/internal/hostruntime"
+	"go-bot/plugin"
 )
 
 // Host events multiplex the existing public chat projection. There is no
@@ -60,6 +61,12 @@ func streamHostEvents(w http.ResponseWriter, r *http.Request, host *hostruntime.
 			return err
 		}
 		return controller.Flush()
+	}
+	var pluginEvents <-chan plugin.StreamEvent
+	if host.PluginStreams != nil {
+		var unsubscribe func()
+		pluginEvents, unsubscribe = host.PluginStreams.Subscribe()
+		defer unsubscribe()
 	}
 	if send(hostStreamEvent{Type: "sessions.changed", Data: struct{}{}}) != nil {
 		return
@@ -256,6 +263,10 @@ func streamHostEvents(w http.ResponseWriter, r *http.Request, host *hostruntime.
 		case <-scheduleChanged:
 			scheduleChanged, scheduleDone = host.Schedule.Changes()
 			if send(hostStreamEvent{Type: "schedule/changed", Data: struct{}{}}) != nil {
+				return
+			}
+		case event := <-pluginEvents:
+			if send(hostStreamEvent{Type: "plugin.event", Data: event}) != nil {
 				return
 			}
 		case event := <-events:

@@ -1,9 +1,12 @@
+import { BrowserCard } from './BrowserCard'
+import { browserAnchor, useBrowserCards } from '../../frontend/src/browser/useBrowserCards'
+import type { BrowserEvents } from '../../frontend/src/browser/store'
 import { CompanionImage } from './Companion'
 import { companionStateNames, type CompanionState } from '../../frontend/src/companions/catalog'
 import { useCompanionActivity } from '../../frontend/src/companions/useCompanionActivity'
 import { VideoViewport, notifyVideoViewport } from './VideoViewport'
 import { useLocale } from './locale'
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactElement } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactElement } from 'react'
 import { ActivityIndicator, Animated, AppState, Easing, Image, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ViewProps } from 'react-native'
 import { ArrowUp, ChevronDown, FileText, ImagePlus, Images, MessageCircleQuestion, Plus, Shield, ShieldAlert, Square, X } from 'lucide-react-native'
 import { attemptMessage, groupAssistantReplies, messageText, visibleQueue, type Message } from '../../frontend/src/chat/transcript'
@@ -27,6 +30,7 @@ import { useTranscript } from './useTranscript'
 import { useTextPlayback } from '../../frontend/src/chat/useTextPlayback'
 
 type Props = {
+  browserEvents: BrowserEvents
   api: Controller; cache: TranscriptCache; id: string; active: boolean
   preparation: 'running' | 'failed' | ''; retryPreparation: () => void
   resolving: boolean; lookupError: boolean; retryLookup: () => void
@@ -37,7 +41,7 @@ type Props = {
 const HeaderMask = MaskedView as unknown as ComponentType<ViewProps & { maskElement: ReactElement }>
 type Overlay = 'files' | 'model' | 'permission' | 'tools' | 'image' | 'file' | ''
 
-export function Chat({ api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, bottomInset, openPlugins, onOpenSpace }: Props) {
+export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, bottomInset, openPlugins, onOpenSpace }: Props) {
   const { t } = useLocale()
   const inset = useSafeAreaInsets()
   const headerHeight = inset.top + 80
@@ -144,7 +148,7 @@ export function Chat({ api, cache, id, active, preparation, retryPreparation, re
       {!overlay && !!notice && <View style={styles.createError}><Hint error={notice !== '将在下一轮使用此模型。'}>{t(notice)}</Hint>
         {notice.includes('默认模型') && <Button label={t('打开模型设置')} onPress={openModelSettings} />}
       </View>}
-    </View> : <Conversation onOpenSpace={onOpenSpace} key={id} api={api} cache={cache} id={id} topInset={headerHeight} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable}
+    </View> : <Conversation browserEvents={browserEvents} onOpenSpace={onOpenSpace} key={id} api={api} cache={cache} id={id} topInset={headerHeight} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable}
       pending={pending?.session === id ? pending : undefined} sending={sending} onActivityChange={reportActivity}
       renderComposer={({ idle, generation, cancel, questionButton, livePermission }) => <View style={styles.composerShell}>
         {questionButton}
@@ -272,8 +276,8 @@ function FloatingLogo({ active, state }: { active: boolean; state: CompanionStat
 }
 
 type Pending = { id: string; session: string; text: string; files: LibraryEntry[] }
-function Conversation({ api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, lead, onOpenSpace }: {
-  api: Controller; cache: TranscriptCache; id: string; pending?: Pending; active: boolean; sending: boolean
+function Conversation({ browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, lead, onOpenSpace }: {
+  browserEvents: BrowserEvents; api: Controller; cache: TranscriptCache; id: string; pending?: Pending; active: boolean; sending: boolean
   onUnavailable: (id: string) => void; topInset: number; lead?: React.ReactNode
   onOpenSpace: (id: string) => void
   onActivityChange: (state: CompanionState) => void
@@ -304,7 +308,9 @@ function Conversation({ api, cache, id, pending, active, sending, onUnavailable,
   const playback = useTextPlayback(api.profile.account + '/' + id, messages,
     active && foreground && !reduced && !loading && !connecting, state.streamEpoch)
   const awaiting = pending && !state.messages.some(message => message.id === pending.id) && !state.queue.some(item => item.id === pending.id)
+  const browserCards = useBrowserCards(browserEvents, active && foreground, browserAnchor(playback.messages.at(-1)), id)
   const replies = groupAssistantReplies(playback.messages)
+  const renderBrowsers = (after: string | null) => browserCards.cards.filter(card => card.after === after).map(card => <BrowserCard key={card.key} store={browserCards.store} browserKey={card.key} onClose={() => browserCards.dismiss(card.key)} />)
   const idle = turn === null && !state.queue.length
   const generating = turn !== null || playback.pending
   const displayTurn = turn ?? playback.pendingTurn
@@ -320,7 +326,7 @@ function Conversation({ api, cache, id, pending, active, sending, onUnavailable,
     try { await work() } catch (e) { setFailed(problem(e)) }
   }
   function message(item: Message) {
-    return <MessageView onOpenSpace={onOpenSpace} api={api} id={id} key={item.id} message={item} generating={generating && item.role === 'assistant' && item.turn === displayTurn} results={state.toolResults} openImage={setPreview} />
+    return <MessageView inlineAnchors={item.role === 'assistant' ? new Set(browserCards.cards.map(card => card.after).filter((key): key is string => key !== null)) : undefined} renderInline={item.role === 'assistant' ? renderBrowsers : undefined} onOpenSpace={onOpenSpace} api={api} id={id} key={item.id} message={item} generating={generating && item.role === 'assistant' && item.turn === displayTurn} results={state.toolResults} openImage={setPreview} />
   }
 
   return <>
@@ -335,11 +341,12 @@ function Conversation({ api, cache, id, pending, active, sending, onUnavailable,
       {before !== null && <Button label={t('加载更早的消息')} onPress={() => { following.current = false; void loadOlder() }} busy={older} />}
       {loading && <Hint>{t('正在读取会话…')}</Hint>}
       {!!error && <><Hint error>{t(error)}</Hint><Button label={t('重新加载')} onPress={reload} /></>}
-      {!loading && !error && !replies.length && !waiting && <View style={styles.welcome}>
+      {!loading && !error && !replies.length && !waiting && browserCards.cards.length === 0 && <View style={styles.welcome}>
         <CompanionImage accessibilityLabel="Go Bot" style={{ width: 206, height: 182 }} />
         <Text style={styles.welcomeTitle}>{t('今天想做什么？')}</Text>
       </View>}
-      {replies.map(message)}
+      {renderBrowsers(null)}
+      {replies.map(item => <Fragment key={item.id}>{message(item)}{item.role !== 'assistant' && renderBrowsers(browserAnchor(item))}</Fragment>)}
       {awaiting && <View style={styles.pending}>
         {pending.files.map(file => <Text key={file.id} numberOfLines={1} style={s.caption}>{file.name}</Text>)}
         {!!pending.text && <Text style={s.body}>{pending.text}</Text>}

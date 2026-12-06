@@ -85,6 +85,7 @@ export interface PluginEvent {
 }
 export interface PluginEventReceipt { accepted: boolean; reason?: 'disabled' | 'not-ready' | 'queue-full' }
 export interface Host {
+  streams: { register(definition: { name: string; request?: (message: JSONValue, context: { signal: AbortSignal }) => JSONValue | Promise<JSONValue> }): Promise<Registration & { publish(message: JSONValue, options?: {replaceKey?: string}): void }> }
   /** Signal that this plugin has new external information. Contents remain in
    * the plugin's source and are read later; this never forces a turn now. */
   proactive: {

@@ -53,10 +53,10 @@ func (b Builder) BuildNative(ctx context.Context, identity assembly.NativeRuntim
 	if !filepath.IsAbs(cwd) || len(cwd) > 4096 {
 		return assembly.Resources{}, errors.New("native container Agent cwd must be absolute")
 	}
-	return b.build(ctx, identity.UserID, cwd)
+	return b.build(ctx, identity.UserID, identity.SessionID, cwd)
 }
 
-func (b Builder) build(ctx context.Context, userID, cwd string) (assembly.Resources, error) {
+func (b Builder) build(ctx context.Context, userID, sessionID, cwd string) (assembly.Resources, error) {
 	if err := ctx.Err(); err != nil {
 		return assembly.Resources{}, err
 	}
@@ -65,20 +65,19 @@ func (b Builder) build(ctx context.Context, userID, cwd string) (assembly.Resour
 			return assembly.Resources{}, err
 		}
 	}
-	jobRegistry, err := jobs.New(context.Background(), jobs.DefaultMaxConcurrent, jobs.DefaultRetainBytes, nil)
+	environment, err := browserEnvironment(sessionID)
 	if err != nil {
 		return assembly.Resources{}, err
 	}
-	browser, err := newBrowserSession()
+	jobRegistry, err := jobs.New(context.Background(), jobs.DefaultMaxConcurrent, jobs.DefaultRetainBytes, nil)
 	if err != nil {
-		_ = jobRegistry.Close(ctx)
 		return assembly.Resources{}, err
 	}
 	resources := assembly.Resources{
 		Files:           agentfs.ContainerView{DefaultWorkdir: cwd},
 		ConfineMutation: confineMutation,
 		ProbeSandbox:    probeSandbox,
-		Shell:           Executor{verified: true, environment: browser.environment()},
+		Shell:           Executor{verified: true, environment: environment},
 		DefaultWorkdir:  cwd,
 		Jobs:            jobRegistry,
 		Skills:          b.Skills,
@@ -86,7 +85,7 @@ func (b Builder) build(ctx context.Context, userID, cwd string) (assembly.Resour
 			stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			jobsErr := jobRegistry.Close(stopCtx)
-			return errors.Join(jobsErr, browser.close())
+			return jobsErr
 		},
 	}
 	if b.WebFetcher != nil {

@@ -1,4 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { BrowserCard } from '../browser/BrowserCard'
+import { browserAnchor, useBrowserCards } from '../browser/useBrowserCards'
+import type { BrowserEvents } from '../browser/store'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocale } from '../locale'
 import { ArrowUp, FileText, LoaderCircle, PanelLeft, Plus, Square, X } from 'lucide-react'
 import { HarnessAvatar } from '../HarnessAvatar'
@@ -34,6 +37,7 @@ function sendError(error: unknown) {
 }
 
 type ChatProps = {
+  browserEvents: BrowserEvents
   hidden?: boolean
   userId: string
   cache: TranscriptCache
@@ -52,7 +56,7 @@ type ChatProps = {
   headerActions?: ReactNode
 }
 
-export function Chat({ hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, isMain, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenSpace }: ChatProps) {
+export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, isMain, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenSpace }: ChatProps) {
   const { t } = useLocale()
   const cached = id ? cache.get(id) : undefined
   const [transcript, setTranscript] = useState(() => cached?.transcript ?? emptyTranscript())
@@ -147,7 +151,11 @@ export function Chat({ hidden, userId, cache, id, drawerOpen, filesOverlay, sett
   const playbackAllowed = usePlaybackPreference()
   const playback = useTextPlayback(userId + '/' + id, displayedMessages,
     playbackAllowed && !hidden && !loading && !connecting, transcript.streamEpoch)
+  const [pageVisible, setPageVisible] = useState(!document.hidden)
+  useEffect(() => { const changed = () => setPageVisible(!document.hidden); document.addEventListener('visibilitychange', changed); return () => document.removeEventListener('visibilitychange', changed) }, [])
+  const browserCards = useBrowserCards(browserEvents, Boolean(id) && !hidden && !drawerOpen && !filesOverlay && pageVisible, browserAnchor(playback.messages.at(-1)), id ?? '')
   const replies = groupAssistantReplies(playback.messages)
+  const renderBrowsers = (after: string | null) => browserCards.cards.filter(card => card.after === after).map(card => <BrowserCard key={card.key} store={browserCards.store} browserKey={card.key} onClose={() => browserCards.dismiss(card.key)} t={t} />)
   const activeTurn = transcript.activeTurn
   const hasReply = activeTurn !== null && replies.some(message => message.role === 'assistant' && message.turn === activeTurn)
   const messageObserved = transcript.messages.some(message => message.id === awaitingMessage) ||
@@ -155,7 +163,7 @@ export function Chat({ hidden, userId, cache, id, drawerOpen, filesOverlay, sett
   const waiting = activeTurn !== null ? !hasReply && transcript.questions.length === 0
     : Boolean(awaitingMessage && !messageObserved)
   const generating = (activeTurn !== null || playback.pending) && transcript.questions.length === 0
-  const showWelcome = !loading && !historyError && transcript.messages.length === 0 && pendingMessages.length === 0 &&
+  const showWelcome = browserCards.cards.length === 0 && !loading && !historyError && transcript.messages.length === 0 && pendingMessages.length === 0 &&
     !draft && !waiting && activeTurn === null && transcript.questions.length === 0
   useEffect(() => {
     if (awaitingMessage && (activeTurn !== null || messageObserved)) {
@@ -183,7 +191,7 @@ export function Chat({ hidden, userId, cache, id, drawerOpen, filesOverlay, sett
     } else if (following.current) {
       panel.scrollTop = panel.scrollHeight
     }
-  }, [transcript, playback.messages, pending.length, waiting, files.length])
+  }, [transcript, playback.messages, pending.length, waiting, files.length, browserCards.cards.length])
 
   async function loadOlder() {
     const entry = id ? cache.get(id) : undefined
@@ -369,7 +377,8 @@ export function Chat({ hidden, userId, cache, id, drawerOpen, filesOverlay, sett
                 </button>
                 {olderError && <p className="feedback" role="alert">{t(olderError)}</p>}
               </div>}
-              {replies.map(message => <MessageBubble key={message.id} message={message} onOpenSpace={onOpenSpace} tools={transcript.toolResults} userId={userId} sessionId={id} />)}
+              {renderBrowsers(null)}
+              {replies.map(message => <Fragment key={message.id}><MessageBubble inlineAnchors={message.role === 'assistant' ? new Set(browserCards.cards.map(card => card.after).filter((key): key is string => key !== null)) : undefined} renderInline={message.role === 'assistant' ? renderBrowsers : undefined} message={message} onOpenSpace={onOpenSpace} tools={transcript.toolResults} userId={userId} sessionId={id} />{message.role !== 'assistant' && renderBrowsers(browserAnchor(message))}</Fragment>)}
               {!loading && !historyError && (waiting || generating) && <div className={waiting ? 'generation-row' : 'generation-row generation-follow'} role="status">
                 {waiting && <HarnessAvatar className="reply-mark" />}
                 <span className="generation-copy"><span className="generation-dots" aria-hidden="true"><i /><i /><i /></span>{waiting ? t('Preparing a reply…') : t('Generating…')}</span>

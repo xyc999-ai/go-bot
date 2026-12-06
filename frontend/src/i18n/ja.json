@@ -1049,5 +1049,15 @@
   "Advancing work in the background": "バックグラウンドで作業中",
   "Waiting for new information or scheduled work": "新しい情報または次の作業を待機中",
   "The last background run could not finish": "前回のバックグラウンド実行を完了できませんでした",
-  "The last background run could not finish. It can resume after configuration or information changes.": "前回のバックグラウンド実行を完了できませんでした。設定や情報の変更後に再開できます。"
+  "The last background run could not finish. It can resume after configuration or information changes.": "前回のバックグラウンド実行を完了できませんでした。設定や情報の変更後に再開できます。",
+  "Browser": "ブラウザー",
+  "Collapse browser": "ブラウザーを折りたたむ",
+  "Expand browser": "ブラウザーを展開",
+  "Close browser preview": "ブラウザーのプレビューを閉じる",
+  "Browser tabs": "ブラウザーのタブ",
+  "Waiting for page…": "ページを待っています…",
+  "Live browser page": "ブラウザーのライブ画面",
+  "Could not switch browser tab. Try again.": "ブラウザーのタブを切り替えられませんでした。再試行してください。",
+  "Zoom in": "拡大",
+  "Zoom out": "縮小"
 }

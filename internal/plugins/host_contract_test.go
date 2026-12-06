@@ -164,7 +164,7 @@ func TestHostBridgeHandshakeConfirmsVersionLimitsAndServices(t *testing.T) {
 		t.Fatal(view)
 	}
 	services := view["capabilities"].([]string)
-	if strings.Join(services, ",") != "info,tools,skills,prompts,credentials,authorization,mcp,approvals,questions" {
+	if strings.Join(services, ",") != "info,tools,skills,prompts,credentials,authorization,mcp,approvals,questions,streams" {
 		t.Fatal(services)
 	}
 }

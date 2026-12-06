@@ -1226,7 +1226,7 @@ paths:
     - $ref: "#/components/parameters/AccountName"
     - $ref: "#/components/parameters/ControllerOrigin"
     get:
-      summary: Stream all account session updates and task catalog changes over one SSE connection
+      summary: Stream account session updates, task changes and transient plugin observations over one SSE connection
       parameters:
       - name: X-Go-Bot-Client
         in: header
@@ -1244,6 +1244,27 @@ paths:
               schema: {type: string}
         '400': {description: Invalid session cursor map or client identity}
         '503': {description: Host unavailable}
+  /v1/host/plugins/streams/request:
+    parameters:
+    - $ref: "#/components/parameters/AccountName"
+    - $ref: "#/components/parameters/ControllerOrigin"
+    post:
+      summary: Send an explicit client interaction to a live plugin stream channel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [instanceId, channel, message]
+              properties:
+                instanceId: {type: string}
+                channel: {type: string}
+                message: {}
+      responses:
+        '200': {description: Plugin-defined JSON response}
+        '400': {description: Invalid or oversized request}
+        '502': {description: Plugin channel or request unavailable}
   /v1/host/schedules/stream:
     parameters:
     - $ref: "#/components/parameters/AccountName"

@@ -1049,5 +1049,15 @@
   "Advancing work in the background": "백그라운드에서 작업 진행 중",
   "Waiting for new information or scheduled work": "새 정보 또는 예약된 작업을 기다리는 중",
   "The last background run could not finish": "이전 백그라운드 실행을 완료하지 못했습니다",
-  "The last background run could not finish. It can resume after configuration or information changes.": "이전 백그라운드 실행을 완료하지 못했습니다. 설정이나 정보가 변경되면 다시 시작할 수 있습니다."
+  "The last background run could not finish. It can resume after configuration or information changes.": "이전 백그라운드 실행을 완료하지 못했습니다. 설정이나 정보가 변경되면 다시 시작할 수 있습니다.",
+  "Browser": "브라우저",
+  "Collapse browser": "브라우저 접기",
+  "Expand browser": "브라우저 펼치기",
+  "Close browser preview": "브라우저 미리보기 닫기",
+  "Browser tabs": "브라우저 탭",
+  "Waiting for page…": "페이지 대기 중…",
+  "Live browser page": "실시간 브라우저 페이지",
+  "Could not switch browser tab. Try again.": "브라우저 탭을 전환할 수 없습니다. 다시 시도하세요.",
+  "Zoom in": "확대",
+  "Zoom out": "축소"
 }

@@ -1049,5 +1049,15 @@
   "Advancing work in the background": "Advancing work in the background",
   "Waiting for new information or scheduled work": "Waiting for new information or scheduled work",
   "The last background run could not finish": "The last background run could not finish",
-  "The last background run could not finish. It can resume after configuration or information changes.": "The last background run could not finish. It can resume after configuration or information changes."
+  "The last background run could not finish. It can resume after configuration or information changes.": "The last background run could not finish. It can resume after configuration or information changes.",
+  "Browser": "Browser",
+  "Collapse browser": "Collapse browser",
+  "Expand browser": "Expand browser",
+  "Close browser preview": "Close browser preview",
+  "Browser tabs": "Browser tabs",
+  "Waiting for page…": "Waiting for page…",
+  "Live browser page": "Live browser page",
+  "Could not switch browser tab. Try again.": "Could not switch browser tab. Try again.",
+  "Zoom in": "Zoom in",
+  "Zoom out": "Zoom out"
 }

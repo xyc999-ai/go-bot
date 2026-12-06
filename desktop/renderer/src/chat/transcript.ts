@@ -155,6 +155,19 @@ export function groupAssistantReplies(messages: Message[]): Message[] {
   return groups
 }
 
+// Split display grouping only, keeping one Assistant message and identity.
+export function groupDisplaySections(blocks: Block[], results: Transcript['toolResults'], anchors: ReadonlySet<string> = new Set()) {
+  const sections: { key: string; after: string; blocks: DisplayBlock[] }[] = []
+  let pending: Block[] = []
+  const flush = () => {
+    if (pending.length) sections.push({ key: pending[0].id, after: pending.at(-1)!.id, blocks: groupDisplayBlocks(pending, results) })
+    pending = []
+  }
+  for (const block of blocks) { pending.push(block); if (anchors.has(block.id)) flush() }
+  flush()
+  return sections
+}
+
 function appendMessage(state: Transcript, role: Message['role'], message: MessageData, turn?: number, step?: number): Transcript {
   if (!message.blocks?.length || state.messages.some(item => item.id === message.id)) return state
   return { ...state, messages: [...state.messages, { ...message, role, turn, ...(step === undefined ? {} : { step }) }] }
