@@ -73,7 +73,7 @@ node mobile/scripts/oauth-android-smoke.cjs
 
 改用一个双栈 `NWListener`，保留真实端口冲突的错误处理，并在回环接口约束之外检查来访对端地址。Simulator 对接口限制的执行与真机可能不同，因此不能只依赖接口参数判断隔离有效。取消和完成仍释放监听；回调路径、Host、Origin、state 和唯一 code 校验不变。
 
-新增 `mobile/tests/iosOAuthListener.test.cjs`：每次直接编译生产传输代码，运行 Apple 原生 XCTest，验证 IPv4/IPv6 接收、关闭后同端口重试、真实活动监听冲突及非回环请求拒绝。TCP 检查读取测试响应，避免 VPN 接管握手造成误判。常规 CI 新增 macOS 任务执行这项测试。桌面回归也显式分别连接 IPv4 和 IPv6，避免一次 `localhost` 解析只覆盖一个地址族。
+新增 `mobile/tests/iosOAuthListener.test.cjs`：每次直接编译生产传输代码，运行 Apple 原生 XCTest，验证 IPv4/IPv6 接收、关闭后同端口重试、真实活动监听冲突及非回环请求拒绝。TCP 检查读取测试响应，避免 VPN 接管握手造成误判。原生回归可在 macOS 通过 `node --test mobile/tests/iosOAuthListener.test.cjs` 按需运行。桌面回归也显式分别连接 IPv4 和 IPv6，避免一次 `localhost` 解析只覆盖一个地址族。
 
 此前确实有 iOS 原生 UI fixture 的通过记录，但脚本接收预构建 App，未校验二进制与当前源码的一致性；常规 Linux CI 也未运行 Apple 原生监听测试。这些历史结果不能证明当前客户端或所有系统版本都正确。账号凭据文件不记录当时使用的客户端、系统版本和回调地址，因此不能据此断定用户上一次成功授权与本次具有完全相同的执行条件。使用已保存凭据或刷新令牌不会进入客户端回调监听。
 
