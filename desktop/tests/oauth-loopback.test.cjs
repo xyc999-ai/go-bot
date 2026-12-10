@@ -62,9 +62,20 @@ test('localhost accepts browser IPv4 and IPv6 resolutions and rejects another ac
  const receiver = createLoopbackReceiver({ openExternal: () => ready.resolve() })
  const pending = receiver.open('a', value); await ready.promise
  await assert.rejects(receiver.open('b', value), /RECEIVER_BUSY/)
+ // Force each address family; resolving localhost only once can hide a
+ // broken second listener. Keep Host as the original OAuth redirect target.
+ const target = new URL(value.redirectUri), headers = { Host: target.host }
+ const ipv4 = value.redirectUri.replace('localhost', '127.0.0.1')
+ const ipv6 = value.redirectUri.replace('localhost', '[::1]')
+ assert.equal((await request(ipv4 + '?code=bad&state=wrong', headers)).status, 400)
+ assert.equal((await request(ipv6 + '?code=bad&state=wrong', headers)).status, 400)
  const suffix = '?code=ok&state=state-value'
- const res = await request(value.redirectUri + suffix)
+ const res = await request(ipv6 + suffix, headers)
  assert.equal(res.status, 200); assert.equal(await pending, value.redirectUri + suffix)
+ const pendingAgain = receiver.open('c', value)
+ await new Promise(resolve => setTimeout(resolve, 15))
+ assert.equal((await request(ipv4 + suffix, headers)).status, 200)
+ assert.equal(await pendingAgain, value.redirectUri + suffix)
 })
 test('gws callback with no explicit slash accepts the browser root path', async () => {
  const redirectUri = 'http://localhost:' + await port(), value = { redirectUri, state: 'gws-state', authorizationUrl: 'https://example.test/login?' + new URLSearchParams({redirect_uri:redirectUri,state:'gws-state'}) }, ready=Promise.withResolvers()
