@@ -27,7 +27,7 @@ private final class LoopbackReceiver: NSObject, SFSafariViewControllerDelegate {
   let config: [String: String]
   let promise: Promise
   let disposed: () -> Void
-  var listeners: [NWListener] = []
+  var listener: NWListener?
   var connections: [NWConnection] = []
   var browser: SFSafariViewController?
   var timeout: DispatchWorkItem?
@@ -50,46 +50,38 @@ private final class LoopbackReceiver: NSObject, SFSafariViewControllerDelegate {
       finish(error: "INVALID_CALLBACK"); return
     }
     redirect = target
-    let hosts = host == "localhost" ? ["127.0.0.1", "::1"] : [host.replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "")]
-    var remaining = hosts.count
-    for address in hosts {
-      do {
-        let parameters = NWParameters.tcp
-        parameters.requiredLocalEndpoint = .hostPort(host: NWEndpoint.Host(address), port: NWEndpoint.Port(rawValue: UInt16(port))!)
-        let listener = try NWListener(using: parameters)
-        listeners.append(listener)
-        listener.stateUpdateHandler = { [weak self] status in
-          guard let self, !self.complete else { return }
-          switch status {
-          case .ready:
-            remaining -= 1
-            if remaining == 0 {
-              let browser = SFSafariViewController(url: login)
-              browser.delegate = self; self.browser = browser
-              self.presenting = true
-              presenter.present(browser, animated: true) {
-                self.presenting = false
-                if self.complete { browser.dismiss(animated: true) }
-              }
+    do {
+      let listener = try OAuthLoopbackTransport.makeListener(port: UInt16(port)) { [weak self] connection in
+        guard let self, !self.complete, self.connections.count < 16 else { connection.cancel(); return }
+        self.connections.append(connection)
+        connection.start(queue: .main)
+        self.read(connection, data: Data())
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self, weak connection] in
+          if let connection { self?.drop(connection) }
+        }
+      }
+      self.listener = listener
+      listener.stateUpdateHandler = { [weak self] status in
+        guard let self, !self.complete else { return }
+        switch status {
+        case .ready:
+          if self.browser == nil {
+            let browser = SFSafariViewController(url: login)
+            browser.delegate = self; self.browser = browser
+            self.presenting = true
+            presenter.present(browser, animated: true) {
+              self.presenting = false
+              if self.complete { browser.dismiss(animated: true) }
             }
-          case .failed(let error):
-            if case .posix(let code) = error, code == .EADDRINUSE { self.finish(error: "PORT_IN_USE") }
-            else { self.finish(error: "LISTENER_FAILED") }
-          default: break
           }
+        case .failed(let error):
+          if case .posix(let code) = error, code == .EADDRINUSE { self.finish(error: "PORT_IN_USE") }
+          else { self.finish(error: "LISTENER_FAILED") }
+        default: break
         }
-        listener.newConnectionHandler = { [weak self] connection in
-          guard let self, !self.complete, self.connections.count < 16 else { connection.cancel(); return }
-          self.connections.append(connection)
-          connection.start(queue: .main)
-          self.read(connection, data: Data())
-          DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self, weak connection] in
-            if let connection { self?.drop(connection) }
-          }
-        }
-        listener.start(queue: .main)
-      } catch { finish(error: "LISTENER_FAILED"); return }
-    }
+      }
+      listener.start(queue: .main)
+    } catch { finish(error: "LISTENER_FAILED"); return }
     let expiry = DispatchWorkItem { [weak self] in self?.finish(error: "TIMED_OUT") }
     timeout = expiry; DispatchQueue.main.asyncAfter(deadline: .now() + 300, execute: expiry)
   }
@@ -146,8 +138,8 @@ private final class LoopbackReceiver: NSObject, SFSafariViewControllerDelegate {
   func finish(error: String? = nil, url: String? = nil) {
     guard !complete else { return }; complete = true
     endBackgroundGrace()
-    timeout?.cancel(); listeners.forEach {$0.cancel()}; connections.forEach {$0.cancel()}
-    listeners.removeAll(); connections.removeAll()
+    timeout?.cancel(); listener?.cancel(); connections.forEach {$0.cancel()}
+    listener = nil; connections.removeAll()
     if !presenting { browser?.dismiss(animated: true) }
     browser = nil; disposed()
     if let url { promise.resolve(url) } else { promise.reject(error ?? "LISTENER_FAILED", error ?? "LISTENER_FAILED") }

@@ -16,7 +16,7 @@ X 固定使用 `http://localhost:8082/callback`，应用登记、插件传参、
 
 Desktop 使用 Electron 主进程临时 HTTP 服务，受信任 renderer 通过窄 IPC 启动/取消；浏览器只在绑定成功后打开。Mobile 使用本地 Expo 原生模块：iOS Network.framework 监听 + SFSafariViewController，避免正常登录期间因外部 Safari 导致应用挂起；短暂切换到验证器时使用系统有限的后台宽限，系统宽限到期即释放监听并提示重新授权；Android 使用 loopback ServerSocket + 系统浏览器 Custom Tabs（AndroidX Browser 1.10.0），保留同一任务栈以符合后台 Activity 启动限制，收到回调后回到应用。iOS 采用系统浏览器而非 WebView 注入或抓取网页。模块随原生构建自动链接，不支持 Expo Go。
 
-只允许 HTTP loopback 的明确端口；仅接受本轮路径、state 和唯一 code（或 OAuth error）；拒绝外部 Host/Origin、错误 state、重复参数。服务只绑定 loopback，不监听公网；普通错误请求不消耗本轮授权。回包使用固定 HTML、不回显 URL/code，无缓存、无跨域。临时状态仅在内存，不写本地缓存或日志。
+只允许 HTTP loopback 的明确端口；仅接受本轮路径、state 和唯一 code（或 OAuth error）；拒绝外部 Host/Origin、错误 state、重复参数。iOS 将监听限制于回环接口，并在读取 HTTP 前额外校验对端为回环地址；普通错误请求不消耗本轮授权。回包使用固定 HTML、不回显 URL/code，无缓存、无跨域。临时状态仅在内存，不写本地缓存或日志。
 
 ## 生命周期与重试
 
@@ -66,3 +66,17 @@ node mobile/scripts/oauth-android-smoke.cjs
 ## 独立同步验证
 
 本次 OAuth 修改从最新 `main` 单独整理，不依赖此前 Space 功能或 Redis/account 数据迁移。独立分支再次通过全部 Go 测试、vet、依赖检查、授权与插件 race tests；Desktop 91、Web 55、Mobile 17 个测试；桌面/Web 构建与移动端类型检查；Desktop 自动回调和 Web 手动授权端到端 fixture。插件仓库独立分支通过 21 个测试与清单检查。新增原生模块与上文已验证的 Release 源码保持一致。
+
+## 2026-12-10：iOS 回调端口冲突修复
+
+用户在 iOS 点击“在浏览器中继续”后立即收到端口占用错误，普通 Google 连接与 Gmail notifications 都受影响。旧实现为 `localhost` 在同一端口分别创建两个 `NWListener`；当前 Apple Network.framework 的实际运行验证中，第一个监听就绪后，第二个会报 `EADDRINUSE`，交换 IPv4/IPv6 顺序也可复现。错误发生在打开浏览器之前；客户端随后取消 Host 授权，所以后台只留下 `cancelled`。这与 Google 拒绝授权、已保存账号是否可用是不同阶段的问题。
+
+改用一个双栈 `NWListener`，保留真实端口冲突的错误处理，并在回环接口约束之外检查来访对端地址。Simulator 对接口限制的执行与真机可能不同，因此不能只依赖接口参数判断隔离有效。取消和完成仍释放监听；回调路径、Host、Origin、state 和唯一 code 校验不变。
+
+新增 `mobile/tests/iosOAuthListener.test.cjs`：每次直接编译生产传输代码，运行 Apple 原生 XCTest，验证 IPv4/IPv6 接收、关闭后同端口重试、真实活动监听冲突及非回环请求拒绝。TCP 检查读取测试响应，避免 VPN 接管握手造成误判。常规 CI 新增 macOS 任务执行这项测试。桌面回归也显式分别连接 IPv4 和 IPv6，避免一次 `localhost` 解析只覆盖一个地址族。
+
+此前确实有 iOS 原生 UI fixture 的通过记录，但脚本接收预构建 App，未校验二进制与当前源码的一致性；常规 Linux CI 也未运行 Apple 原生监听测试。这些历史结果不能证明当前客户端或所有系统版本都正确。账号凭据文件不记录当时使用的客户端、系统版本和回调地址，因此不能据此断定用户上一次成功授权与本次具有完全相同的执行条件。使用已保存凭据或刷新令牌不会进入客户端回调监听。
+
+该修复属于原生模块，需要重新构建并安装 iOS App；JavaScript 热更新或仅重启 Host 不会更新手机上的监听实现。本文不将本地 fixture 或原生组件测试称作真实 Google 账号同意授权验收。
+
+本次验证：Apple 原生监听 XCTest 在 macOS 与 iOS 26.5 Simulator 上各通过 3 项；移动端 30 项测试、类型检查、桌面回调 6 项测试、共享回调校验 2 项测试及 `make test vet check` 通过。Android 37 模拟器上按生产代码相同的 `ServerSocket` 参数执行双栈接收、真实端口冲突与释放后重绑检查均通过，未修改 Android 实现。完整 Release App 的重新构建因本机磁盘空间不足而中止，未运行新 App 的浏览器 UI fixture 或真机 Google 授权。
