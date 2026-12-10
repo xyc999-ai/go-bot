@@ -1,7 +1,7 @@
 {
   "name": "go-bot-desktop",
   "productName": "Go Bot",
-  "version": "0.0.9",
+  "version": "0.0.10",
   "description": "Go Bot desktop client",
   "author": "Go Bot contributors",
   "license": "MIT",
