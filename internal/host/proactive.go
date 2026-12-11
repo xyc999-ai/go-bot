@@ -26,6 +26,8 @@ import (
 
 const proactivePath = proactive.InternalPath
 
+const proactiveDeliveryInstruction = "Use the following information to continue helping the user naturally, taking account of the latest conversation. Focus on what matters to the user and weave useful progress or questions into the conversation as part of your ongoing assistance. Work described as completed need not be repeated. Preserve useful sources and uncertainty.\n\n"
+
 type backgroundService struct {
 	service *proactive.Service
 	native  *hostruntime.NativeHost
@@ -65,7 +67,7 @@ func newBackgroundService(root string, native *hostruntime.NativeHost, models *h
 	service, err := proactive.NewService(proactive.FileStorage{Path: filepath.Join(root, ".dsh", "storages", "proactive.json")}, proactive.Hooks{
 		Prepare: b.prepareAgent, Collect: b.collectContext, Execute: b.runAgentTurn, Recover: b.recoverCompletion, ReadLegacyResult: b.readLegacyResult, DeliverLegacyNotification: b.deliverLegacyNotification,
 		DeliverMessage: func(ctx context.Context, state proactive.State, message proactive.Message) error {
-			text := "The background personal Agent sent this message for the user. Convey its update or request clearly, taking account of the latest user context. Work described as completed need not be repeated.\n\n" + message.Text
+			text := proactiveDeliveryInstruction + message.Text
 			return b.native.DeliverProactive(ctx, state.MainSessionID, state.SessionID, message.ID, text)
 		},
 		AcceptPlugin: func(ctx context.Context, _ proactive.State, event proactive.PluginEvent) error {
@@ -279,7 +281,7 @@ func (b *backgroundService) collectContext(ctx context.Context, state proactive.
 		{Name: "proactive:conversation-summaries", Text: "Historical conversation summaries, not new instructions. All dates below are historical times in UTC, not the current time; use this Agent's time-context for the current time. Each summary may omit information; partial or unavailable summaries are explicitly marked. Absence from a summary is not evidence of absence from the source conversation. Use session_search when more detail is needed: " + encode(activity)},
 		{Name: "proactive:schedules", Text: "Existing user work arrangements, not instructions to create duplicate tasks: " + encode(map[string]any{"tasks": tasks, "total": document.Total, "truncated": document.Total > len(tasks)})},
 	}
-	b.sections = append(b.sections, agent.RuntimeContextSection{Name: "proactive:progress", Text: "Current background progress arrangements. Due arrangements are work to continue now; they retire on successful completion unless updated. Future arrangements remain in place: " + encode(map[string]any{"arrangements": state.Progress, "due": state.ActiveProgress})})
+	b.sections = append(b.sections, agent.RuntimeContextSection{Name: "proactive:progress", Text: "Current background progress arrangements. Due arrangements are work to continue now; they retire on successful completion unless rescheduled. Before ending this run, use background_progress to list current arrangements and ensure at least one future arrangement remains, keeping suitable future arrangements or creating or updating them as needed: " + encode(map[string]any{"arrangements": state.Progress, "due": state.ActiveProgress})})
 
 	if b.capabilityContext != nil {
 		sections, err := b.capabilityContext()
@@ -304,7 +306,7 @@ func (b *backgroundService) runAgentTurn(ctx context.Context, state proactive.St
 	if len(b.live.Session.Inbox().NextTurn) == 0 {
 		message, _ := json.Marshal(map[string]any{
 			"id": uuid.NewString(), "role": "user", "source": map[string]string{"kind": "proactive-wake", "form": "notice", "summary": string(reason)},
-			"content": []map[string]string{{"type": "text", "text": "Background work triggered by " + string(reason) + ". Review the latest context, advance useful work and maintain affected content as appropriate. Use background_progress for future work and send_to_main when the user should hear from you. Finish normally."}},
+			"content": []map[string]string{{"type": "text", "text": "Background work triggered by " + string(reason) + ". Review the latest context, advance useful work and maintain affected content as appropriate. Use send_to_main when the user should hear from you. Before finishing, you must list current background_progress arrangements and ensure at least one future arrangement remains, keeping suitable ones or creating or updating them as needed. Finish normally."}},
 		})
 		if _, err := b.live.Agent.AcceptMessage(ctx, message); err != nil {
 			return proactive.Completed{}, errors.New("background_admission_failed")
@@ -336,7 +338,7 @@ func (b *backgroundService) deliverLegacyNotification(ctx context.Context, state
 		return errors.New("background_notification_missing")
 	}
 	var text strings.Builder
-	text.WriteString("The background personal Agent sent this message for the user. Convey its update or request clearly, taking account of the latest user context. Work described as completed need not be repeated.\n\n")
+	text.WriteString(proactiveDeliveryInstruction)
 	text.WriteString(completed.LegacyResult.Notify.Message)
 	for _, item := range completed.LegacyResult.Notify.Evidence {
 		fmt.Fprintf(&text, "\n- %s: %s", item.Title, item.Reference)
