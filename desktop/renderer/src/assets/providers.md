@@ -88,6 +88,7 @@ Host uses that registry to resolve the provider.
 | `firecrawl` | Firecrawl Search, web results | Firecrawl API key from [Firecrawl dashboard](https://www.firecrawl.dev/app/api-keys). [Official API](https://docs.firecrawl.dev/api-reference/endpoint/search) |
 | `keenable` | Keenable Search | Optional. Works without a key; a key from the [Keenable console](https://keenable.ai/console) raises rate limits. [Official API](https://docs.keenable.ai/api-reference) |
 | `specstream` | SpecStream Web Search, fast tier | SpecStream API key from [specstream.ai](https://specstream.ai) |
+| `searchapi` | SearchApi, Google web results | SearchApi API key from [searchapi.io](https://www.searchapi.io/api_tokens). [Official API](https://www.searchapi.io/docs/google) |
 
 In **Settings → Web search**, set up a service, save its API key, then choose
 **Use provider**. A service that needs no key (Keenable) can be chosen with
@@ -131,6 +132,14 @@ authentication, `speed=fast` and at most 20 results (`num`). Results are read
 from `data.sources`: each keeps its URL, title, `snippet` (or its highlights
 joined when the snippet is empty) and `published` date when present. HTTP 402
 (out of SpecStream credit) maps to a quota error and 429 to rate limiting.
+
+SearchApi calls `GET https://www.searchapi.io/api/v1/search` with Bearer
+authentication and `engine=google`, and reads the first Google results page (up
+to 10 results). Each result keeps its URL, title and snippet, plus a publication
+date when Google shows a calendar date; ages such as "2 days ago" are left out.
+Some URLs are Google redirects (`google.com/goto`), which may not open the
+site directly. They are kept as returned, with the site added to the title when
+SearchApi reports it: `Title (example.com)`. HTTP 429 maps to rate limiting.
 
 Search and extraction remain distinct:
 search-only providers are not forced to fetch pages. Results use URL/title,

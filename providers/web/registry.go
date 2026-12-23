@@ -11,6 +11,7 @@ import (
 	"go-bot/providers/web/doubao"
 	"go-bot/providers/web/firecrawl"
 	"go-bot/providers/web/keenable"
+	"go-bot/providers/web/searchapi"
 	"go-bot/providers/web/specstream"
 	"go-bot/providers/web/tavily"
 	"go-bot/providers/web/zhipu"
@@ -31,6 +32,7 @@ var registry = map[string]adapter{
 	doubao.ID:     {name: "Doubao Search", newProvider: doubao.New},
 	firecrawl.ID:  {name: "Firecrawl", newProvider: firecrawl.New},
 	keenable.ID:   {name: "Keenable", newProvider: keenable.New, keyOptional: true},
+	searchapi.ID:  {name: "SearchApi", newProvider: searchapi.New},
 	specstream.ID: {name: "SpecStream", newProvider: specstream.New},
 	zhipu.ID:      {name: "Zhipu Search", newProvider: zhipu.New},
 	tavily.ID:     {name: "Tavily", newProvider: tavily.New},
