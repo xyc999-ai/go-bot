@@ -65,6 +65,36 @@ func TestTinyFishSearchRequestAndToolProjection(t *testing.T) {
 	}
 }
 
+func TestTinyFishSearchKeepsOnePageAndLimitsTheQuery(t *testing.T) {
+	rows := make([]string, 11)
+	for i := range rows {
+		rows[i] = `{"url":"https://example.com/` + string(rune('a'+i)) + `","title":"Row"}`
+	}
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"results":[`+strings.Join(rows, ",")+`]}`)
+	}))
+	defer page.Close()
+	p, _ := New("tinyfish", web.Options{BaseURL: page.URL, APIKey: "fixture-secret"})
+	result, err := p.Search(t.Context(), web.SearchRequest{Query: "fixture", MaxResults: 100})
+	if err != nil || len(result.Sources) != 10 {
+		t.Fatalf("expected one page of 10, got %d (%v)", len(result.Sources), err)
+	}
+
+	var calls atomic.Int32
+	counted := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		io.WriteString(w, `{"results":[]}`)
+	}))
+	defer counted.Close()
+	p, _ = New("tinyfish", web.Options{BaseURL: counted.URL, APIKey: "fixture-secret"})
+	if _, err := p.Search(t.Context(), web.SearchRequest{Query: strings.Repeat("é", 2001)}); calls.Load() != 0 || !isWebError(err, "WEB_INVALID_QUERY") {
+		t.Fatalf("over-long query reached upstream: %v", err)
+	}
+	if _, err := p.Search(t.Context(), web.SearchRequest{Query: strings.Repeat("é", 2000)}); err != nil || calls.Load() != 1 {
+		t.Fatalf("query at the limit was refused: %v", err)
+	}
+}
+
 func TestTinyFishSearchLimitsErrorsAndEmptyResults(t *testing.T) {
 	for _, tc := range []struct {
 		status      int

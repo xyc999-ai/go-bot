@@ -136,7 +136,8 @@ joined when the snippet is empty) and `published` date when present. HTTP 402
 TinySearch calls `GET https://api.search.tinyfish.ai/` with `X-API-Key` and
 `X-TF-Client-Name: go-bot`, which names the integration and carries no user
 data. The API takes no result count and returns one page of up to 10 results,
-so the adapter keeps at most 10. Each result keeps its URL, title, `snippet`
+so the adapter keeps at most 10. Queries over 2000 characters are refused
+before the request. Each result keeps its URL, title, `snippet`
 and `date` when present. HTTP 402 maps to a quota error and 429 to rate
 limiting.
 

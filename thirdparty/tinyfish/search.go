@@ -14,6 +14,9 @@ const Endpoint = "https://api.search.tinyfish.ai/"
 // MaxResults is one page; the API takes no result count.
 const MaxResults = 10
 
+// MaxQueryRunes is the longest query the API accepts.
+const MaxQueryRunes = 2000
+
 // ClientName tells TinyFish which integration sent the request.
 const ClientName = "go-bot"
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"time"
+	"unicode/utf8"
 
 	"go-bot/internal/providersettings"
 	"go-bot/providers/web/internal/standard"
@@ -36,8 +37,8 @@ func (*Provider) Name() string { return ID }
 
 func (p *Provider) Search(ctx context.Context, request web.SearchRequest) (web.SearchResult, error) {
 	query := web.CollapseSpace(request.Query)
-	if query == "" {
-		return web.SearchResult{}, &web.Error{Code: "WEB_INVALID_QUERY", Message: "TinySearch requires a non-empty search query."}
+	if query == "" || utf8.RuneCountInString(query) > api.MaxQueryRunes {
+		return web.SearchResult{}, &web.Error{Code: "WEB_INVALID_QUERY", Message: "TinySearch requires 1–2000 characters per query. Shorten the query and try again."}
 	}
 	count := min(standard.Count(request), api.MaxResults)
 	response, status, err := api.Search(ctx, p.http, p.endpoint, p.key, query)
