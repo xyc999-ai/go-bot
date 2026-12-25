@@ -13,6 +13,7 @@ import (
 	"go-bot/providers/web/keenable"
 	"go-bot/providers/web/specstream"
 	"go-bot/providers/web/tavily"
+	"go-bot/providers/web/tinyfish"
 	"go-bot/providers/web/zhipu"
 	"go-bot/web"
 )
@@ -34,6 +35,7 @@ var registry = map[string]adapter{
 	specstream.ID: {name: "SpecStream", newProvider: specstream.New},
 	zhipu.ID:      {name: "Zhipu Search", newProvider: zhipu.New},
 	tavily.ID:     {name: "Tavily", newProvider: tavily.New},
+	tinyfish.ID:   {name: "TinySearch", newProvider: tinyfish.New},
 }
 
 const Default = deepseek.ID

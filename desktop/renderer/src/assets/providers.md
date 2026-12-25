@@ -88,6 +88,7 @@ Host uses that registry to resolve the provider.
 | `firecrawl` | Firecrawl Search, web results | Firecrawl API key from [Firecrawl dashboard](https://www.firecrawl.dev/app/api-keys). [Official API](https://docs.firecrawl.dev/api-reference/endpoint/search) |
 | `keenable` | Keenable Search | Optional. Works without a key; a key from the [Keenable console](https://keenable.ai/console) raises rate limits. [Official API](https://docs.keenable.ai/api-reference) |
 | `specstream` | SpecStream Web Search, fast tier | SpecStream API key from [specstream.ai](https://specstream.ai) |
+| `tinyfish` | TinySearch, TinyFish's web search API | TinyFish API key from [agent.tinyfish.ai](https://agent.tinyfish.ai/api-keys). [Official API](https://docs.tinyfish.ai/tinysearch/api/search) |
 
 In **Settings → Web search**, set up a service, save its API key, then choose
 **Use provider**. A service that needs no key (Keenable) can be chosen with
@@ -131,6 +132,13 @@ authentication, `speed=fast` and at most 20 results (`num`). Results are read
 from `data.sources`: each keeps its URL, title, `snippet` (or its highlights
 joined when the snippet is empty) and `published` date when present. HTTP 402
 (out of SpecStream credit) maps to a quota error and 429 to rate limiting.
+
+TinySearch calls `GET https://api.search.tinyfish.ai/` with `X-API-Key` and
+`X-TF-Client-Name: go-bot`, which names the integration and carries no user
+data. The API takes no result count and returns one page of up to 10 results,
+so the adapter keeps at most 10. Each result keeps its URL, title, `snippet`
+and `date` when present. HTTP 402 maps to a quota error and 429 to rate
+limiting.
 
 Search and extraction remain distinct:
 search-only providers are not forced to fetch pages. Results use URL/title,
