@@ -89,6 +89,7 @@ Host uses that registry to resolve the provider.
 | `keenable` | Keenable Search | Optional. Works without a key; a key from the [Keenable console](https://keenable.ai/console) raises rate limits. [Official API](https://docs.keenable.ai/api-reference) |
 | `specstream` | SpecStream Web Search, fast tier | SpecStream API key from [specstream.ai](https://specstream.ai) |
 | `tinyfish` | TinySearch, TinyFish's web search API | TinyFish API key from [agent.tinyfish.ai](https://agent.tinyfish.ai/api-keys). [Official API](https://docs.tinyfish.ai/tinysearch/api/search) |
+| `searchapi` | SearchApi, Google web results | SearchApi API key from [searchapi.io](https://www.searchapi.io/api_tokens). [Official API](https://www.searchapi.io/docs/google) |
 
 In **Settings → Web search**, set up a service, save its API key, then choose
 **Use provider**. A service that needs no key (Keenable) can be chosen with
@@ -140,6 +141,14 @@ so the adapter keeps at most 10. Queries over 2000 characters are refused
 before the request. Each result keeps its URL, title, `snippet`
 and `date` when present. HTTP 402 maps to a quota error and 429 to rate
 limiting.
+
+SearchApi calls `GET https://www.searchapi.io/api/v1/search` with Bearer
+authentication and `engine=google`, and reads the first Google results page (up
+to 10 results). Each result keeps its URL, title and snippet, plus a publication
+date when Google shows a calendar date; ages such as "2 days ago" are left out.
+Some URLs are Google redirects (`google.com/goto`), which may not open the
+site directly. They are kept as returned, with the site added to the title when
+SearchApi reports it: `Title (example.com)`. HTTP 429 maps to rate limiting.
 
 Search and extraction remain distinct:
 search-only providers are not forced to fetch pages. Results use URL/title,
