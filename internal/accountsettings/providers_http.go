@@ -4,6 +4,7 @@ import (
 	"go-bot/internal/providersettings"
 	imageproviders "go-bot/providers/image"
 	webproviders "go-bot/providers/web"
+	"go-bot/providers/web/contextdev"
 	"net/http"
 	"slices"
 	"strings"
@@ -60,7 +61,11 @@ func (s *Store) ProviderHTTP(w http.ResponseWriter, r *http.Request, image bool,
 				}
 				if change.APIKey != nil {
 					entry.APIKey = strings.TrimSpace(*change.APIKey)
-					if entry.APIKey == "" || !providersettings.ValidAPIKey(entry.APIKey) {
+					validKey := providersettings.ValidAPIKey
+					if !image && change.Provider == contextdev.ID {
+						validKey = contextdev.ValidAPIKey
+					}
+					if entry.APIKey == "" || !validKey(entry.APIKey) {
 						return providerError("invalid_provider_key")
 					}
 				}

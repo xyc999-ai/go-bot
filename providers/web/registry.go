@@ -7,6 +7,7 @@ import (
 
 	"go-bot/internal/providersettings"
 	"go-bot/providers/web/brave"
+	"go-bot/providers/web/contextdev"
 	"go-bot/providers/web/deepseek"
 	"go-bot/providers/web/doubao"
 	"go-bot/providers/web/firecrawl"
@@ -29,6 +30,7 @@ type adapter struct {
 
 var registry = map[string]adapter{
 	brave.ID:      {name: "Brave Search", newProvider: brave.New},
+	contextdev.ID: {name: "Context.dev", newProvider: contextdev.New},
 	deepseek.ID:   {name: "DeepSeek", newProvider: deepseek.New},
 	doubao.ID:     {name: "Doubao Search", newProvider: doubao.New},
 	firecrawl.ID:  {name: "Firecrawl", newProvider: firecrawl.New},

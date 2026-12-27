@@ -7,6 +7,7 @@ import providerDocs from '../../../docs/providers.md?url&no-inline'
 
 const keyHelp: Record<string, { label: string; url: string }> = {
   brave: { label: 'Brave Search API key', url: 'https://api-dashboard.search.brave.com/' },
+  contextdev: { label: 'Context.dev API key', url: 'https://www.context.dev/dashboard/api-keys' },
   tavily: { label: 'Tavily API key', url: 'https://app.tavily.com/' },
   firecrawl: { label: 'Firecrawl API key', url: 'https://www.firecrawl.dev/app/api-keys' },
   keenable: { label: 'Keenable API key', url: 'https://keenable.ai/console' },

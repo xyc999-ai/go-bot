@@ -184,13 +184,13 @@ func TestModelValidationAndOriginChangeRequireExplicitKey(t *testing.T) {
 func TestProviderSaveActivationRemovalAndKeyOptionalSelection(t *testing.T) {
 	s, secrets := testStore(t)
 	path := "/v1/settings/web-search"
-	for _, id := range []string{"brave", "tavily", "zhipu"} {
+	for _, id := range []string{"brave", "tavily", "zhipu", "contextdev"} {
 		w := callSettings(t, s, "PUT", path, `{"provider":"`+id+`","apiKey":"`+id+`-fixture-secret","activate":false}`)
 		if w.Code != 200 || s.ProviderSettings(false).Provider != "" {
 			t.Fatal("saving an inactive provider changed selection")
 		}
 	}
-	for _, id := range []string{"brave", "tavily", "zhipu"} {
+	for _, id := range []string{"brave", "tavily", "zhipu", "contextdev"} {
 		if w := callSettings(t, s, "PUT", path, `{"provider":"`+id+`","activate":true}`); w.Code != 200 {
 			t.Fatal("saved provider could not activate")
 		}
@@ -234,5 +234,28 @@ func TestCommittedReferenceSurvivesCredentialCleanupFailure(t *testing.T) {
 	reopened, err := Open(s.path, "alice", reopenedSecrets)
 	if err != nil || reopened.ModelSnapshot().Catalog.Endpoints[id].APIKey != "replacement-fixture-secret" || reopened.Snapshot().Models.Endpoints[id].CredentialKey == oldKey {
 		t.Fatal("committed reference was lost after cleanup failed")
+	}
+}
+
+func TestContextDevRejectsUnresolvedKeyBeforeSaving(t *testing.T) {
+	s, secrets := testStore(t)
+	path := "/v1/settings/web-search"
+	for _, want := range []string{"", "valid-fixture"} {
+		if want != "" {
+			if w := callSettings(t, s, "PUT", path, `{"provider":"contextdev","apiKey":"valid-fixture"}`); w.Code != 200 {
+				t.Fatal("setup failed")
+			}
+		}
+		if w := callSettings(t, s, "PUT", path, `{"provider":"contextdev","apiKey":"prefix-${MISSING}","activate":false}`); w.Code != 400 {
+			t.Error("unresolved key saved")
+		}
+		reopened, err := Open(s.path, "alice", secrets)
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved := reopened.ProviderSettings(false)
+		if saved.Entries["contextdev"].APIKey != want {
+			t.Error("invalid replacement persisted")
+		}
 	}
 }

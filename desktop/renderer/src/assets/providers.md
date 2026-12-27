@@ -85,6 +85,7 @@ Host uses that registry to resolve the provider.
 | `doubao` | Doubao Search Custom, text-to-web | Dedicated Doubao Search Custom key. [Official docs](https://docs.volcengine.com/docs/networked-search/networked-search?lang=zh) |
 | `tavily` | Tavily Search, Basic depth | Tavily API key from [Tavily dashboard](https://app.tavily.com/). [Official API](https://docs.tavily.com/documentation/api-reference/endpoint/search) |
 | `brave` | Brave Search, LLM Context endpoint | Search API key with LLM Context access from [Brave dashboard](https://api-dashboard.search.brave.com/). [Official API](https://api-dashboard.search.brave.com/documentation/services/llm-context) |
+| `contextdev` | Context.dev web search with Highlights | [Context.dev API key](https://www.context.dev/dashboard/api-keys). [Official API](https://docs.context.dev/api-reference/web-scraping/search) |
 | `firecrawl` | Firecrawl Search, web results | Firecrawl API key from [Firecrawl dashboard](https://www.firecrawl.dev/app/api-keys). [Official API](https://docs.firecrawl.dev/api-reference/endpoint/search) |
 | `keenable` | Keenable Search | Optional. Works without a key; a key from the [Keenable console](https://keenable.ai/console) raises rate limits. [Official API](https://docs.keenable.ai/api-reference) |
 | `specstream` | SpecStream Web Search, fast tier | SpecStream API key from [specstream.ai](https://specstream.ai) |
@@ -114,6 +115,12 @@ metadata supplies optional titles, descriptions and absolute dates; relative
 ages and content-fetch timestamps are not used as publication dates. The API's
 default country/language preferences apply; the adapter does not infer a locale
 from UI language or rewrite the Agent's query.
+
+Context.dev sends each query (up to 500 characters) to `POST https://api.context.dev/v1/search`
+with Bearer authentication. Searches use credits, including the request for
+Highlights. The agent reads matching passages from each source, falling back to
+the page description when no passage is available. Source links, titles and
+available publication dates are preserved.
 
 Firecrawl calls `POST https://api.firecrawl.dev/v2/search` with Bearer
 authentication, `sources: ["web"]`, `origin: "go-bot"` and at most 50 results.
