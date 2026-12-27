@@ -187,9 +187,9 @@ func TestKeenableSearchValidationCancellationRedirectAndSizeLimit(t *testing.T) 
 	}
 }
 
-func TestKeenableIsTheOnlyKeyOptionalProvider(t *testing.T) {
+func TestKeenableAndYoucomAreTheKeyOptionalProviders(t *testing.T) {
 	for _, descriptor := range Catalog() {
-		if want := descriptor.ID == "keenable"; descriptor.KeyOptional != want || KeyOptional(descriptor.ID) != want {
+		if want := descriptor.ID == "keenable" || descriptor.ID == "youcom"; descriptor.KeyOptional != want || KeyOptional(descriptor.ID) != want {
 			t.Errorf("%s: keyOptional=%v, want %v", descriptor.ID, descriptor.KeyOptional, want)
 		}
 	}
